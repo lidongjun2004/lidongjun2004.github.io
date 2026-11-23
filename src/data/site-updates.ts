@@ -7,6 +7,12 @@ export interface SiteUpdate {
 
 export const SITE_UPDATES: SiteUpdate[] = [
   {
+    date: '2026-11-23',
+    title: '幕布课程笔记并入学业',
+    description: '大一到大二的幕布课程笔记（线性代数总结、数学分析、热学、概率论等 38 篇）并入对应课程，各学期新增水课目录。',
+    icon: '📒',
+  },
+  {
     date: '2026-11-18',
     title: '健康板块开张',
     description: '健康板块收录减肥饮食要求、健身动作清单和篮球训练计划；学生工作补充老助教留言与招生宣讲词。',

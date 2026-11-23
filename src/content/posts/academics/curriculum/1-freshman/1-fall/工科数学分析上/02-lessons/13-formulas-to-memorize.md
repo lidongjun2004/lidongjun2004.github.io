@@ -1,0 +1,57 @@
+---
+title: "数学分析背诵知识点"
+date: 2023-09-18
+updated: 2024-04-17
+---
+
+- 常用放缩
+  - 1/n!≤1/n(n-1)=1/(n-1)-1/n
+- 三角函数相关
+  - 和差化积
+    - sin a + sin b=2sin(a+b)/2 · cos(a-b)/2
+    - sin a - sin b=2sin(a-b)/2 · cos(a+b)/2
+    - cos a + cos b=2cos(a+b)/2 \* cos(a-b)/2
+    - cos a-cos b=-2sin(a+b)/2\*sin(a-b)/2
+  - 三角函数和反三角函数图像
+- 等价无穷小
+  - x→0
+    - x\~sin x\~tan x\~arcsin x\~arctan x\~ln(x+1)\~e^x-1
+    - 1 - cos x\~1/2 · x²
+    - (1+x)ⁿ - 1\~nx
+    - a^x-1\~x㏑ a
+    - tan x-sin x\~x^3/2
+    - tan x-x\~x^3/3
+  - x→+∞
+    - Pn(x)\~an xⁿ
+    - n!\~√2nΠ · (n/e)ⁿ
+- 导数公式
+  - (loga\|x\|)'=1/(xln a)
+  - (ln\|x\|)'==1/x
+  - 三角相关
+    - (tan x)'=sec²x
+    - (cot x)'=-csc²x
+    - (sec x)'=sec x tan x
+    - (csc x)'=-csc x cot x
+    - (arcsin x)'=1/√(1-x²)
+    - (arccos x)'=-1/√(1-x²)
+    - (arctan x)'=1/(1+x²)
+    - (arccot x)'=-1/(1+x²)
+- 高阶导数公式
+- 泰勒公式
+  - 麦克劳林公式
+    - 带Peano余型
+      - e^x=1+x/1!+x^2/2!+x^3/3!+…+x^n/n!+o(x^n)
+- 不定积分
+  - ∫dx/x=ln\|x\|+C
+  - ∫1/(1+x²)dx=arctan x+C
+  - ∫ln xdx=xln x-x+C
+  - ∫1/(x²-a²)dx=1/2a\*ln\|(x-a)/(x+a)\|+C
+  - ∫1/√(x²±a²)dx=ln\|x±√(x²±a²)\|+C
+  - 三角相关
+    - ∫tan x dx=-ln\|cosx\|+C
+    - ∫cot x dx=ln\|sinx\|+C
+    - ∫sec x dx=ln\|sec x+tan x\|+C
+    - ∫csc x dx=ln\|csc x-cot x\|+C
+    - ∫1/(a²+x²)dx=1/a\*arctan(x/a)+C
+    - ∫1/√(a²-x²)dx=arcsin(x/a)+C
+- 定积分
