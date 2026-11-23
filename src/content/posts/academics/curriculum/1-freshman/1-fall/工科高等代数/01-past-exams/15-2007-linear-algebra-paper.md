@@ -141,7 +141,7 @@ a_1&a_1^2&a_1^3&a_1^4\\
 a_2&a_2^2&a_2^3&a_2^4\\
 a_3&a_3^2&a_3^3&a_3^4\\
 a_4&a_4^2&a_4^3&a_4^4
-\end{vmatrix}=\text{______}.
+\end{vmatrix}=\underline{\qquad}.
 $$
 
 <details class="exam-answer"><summary>查看参考答案</summary>$a_1a_2a_3a_4\displaystyle\prod_{1\le j<i\le4}(a_i-a_j)$。</details>

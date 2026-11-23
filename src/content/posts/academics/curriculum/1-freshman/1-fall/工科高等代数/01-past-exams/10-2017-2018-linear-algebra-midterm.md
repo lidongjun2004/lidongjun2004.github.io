@@ -102,7 +102,7 @@ $$
 $$
 |\boldsymbol a\times\boldsymbol b+
 \boldsymbol b\times\boldsymbol c+
-\boldsymbol c\times\boldsymbol a|=\text{______}.
+\boldsymbol c\times\boldsymbol a|=\underline{\qquad}.
 $$
 
 ### 10. 平行平面间距离

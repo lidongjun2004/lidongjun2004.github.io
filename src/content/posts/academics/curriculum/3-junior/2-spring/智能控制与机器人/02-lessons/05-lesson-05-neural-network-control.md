@@ -144,22 +144,28 @@ $$y_m(k)=N_g[y(k-1)]+N_\phi[y(k-1)]u(k-1),$$
 
 令辨识误差 $e_m(k)=y(k)-y_m(k)$、损失 $E(k)=\frac12 e_m(k)^2$，最直接的梯度更新是
 
-$$w_j\leftarrow w_j+\eta_w e_m h_j^g,\qquad
-v_j\leftarrow v_j+\eta_v e_m u(k-1)h_j^\phi.$$
+$$
+w_j\leftarrow w_j+\eta_w e_m h_j^g,\qquad
+v_j\leftarrow v_j+\eta_v e_m u(k-1)h_j^\phi.
+$$
 
 第二式必须带 $u(k-1)$，因为 $N_\phi$ 在预测式里还乘了控制输入；课件对应增量式疑似漏掉了这一链式因子。这样控制器不需要先得到完整精确模型，而是一边控制、一边用观测误差修正辨识器。
 
 模型参考自适应控制则让另一个 RBF 直接输出 $u(k)$，目标是让对象输出追踪参考模型 $y_m(k)$。除了权值，中心和基宽也按同一损失反向更新：
 
-$$c_{ij}\leftarrow c_{ij}-\eta_c\frac{\partial E}{\partial c_{ij}},\qquad
-b_j\leftarrow b_j-\eta_b\frac{\partial E}{\partial b_j}.$$
+$$
+c_{ij}\leftarrow c_{ij}-\eta_c\frac{\partial E}{\partial c_{ij}},\qquad
+b_j\leftarrow b_j-\eta_b\frac{\partial E}{\partial b_j}.
+$$
 
 对高斯基函数 $h_j=\exp[-\|x-c_j\|^2/(2b_j^2)]$，
 
-$$\frac{\partial h_j}{\partial c_{ij}}
+$$
+\frac{\partial h_j}{\partial c_{ij}}
 =h_j\frac{x_i-c_{ij}}{b_j^2},\qquad
 \frac{\partial h_j}{\partial b_j}
-=h_j\frac{\|x-c_j\|^2}{b_j^3}.$$
+=h_j\frac{\|x-c_j\|^2}{b_j^3}.
+$$
 
 再乘上“损失对网络输出”和“网络输出对 $h_j$”的导数，就得到实际增量。模型参考控制的梯度里还会出现
 
