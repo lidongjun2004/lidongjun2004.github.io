@@ -74,15 +74,15 @@ markdownlint-cli2 --config .markdownlint.json <改过的 md 文件>
 section 由路径第一层目录推导，URL 等于文件路径：
 
 ```text
-src/content/posts/tech-stack/foreign-languages/english/ielts/ielts-notes.md
-        → https://lidongjun.com/tech-stack/foreign-languages/english/ielts/ielts-notes/
+src/content/posts/tech-map/07-foreign-languages/00-english/00-ielts/00-ielts-speaking.md
+        → https://lidongjun.com/tech-map/07-foreign-languages/00-english/00-ielts/00-ielts-speaking/
 ```
 
-六个顶级 section 定义在 `src/lib/sections.ts`，`SECTION_META.label` 是完整展示名（`中文 · English`，用于分类页标题、首页卡片、面包屑），`nav` 是顶部导航栏用的英文短名。新增 section 先改 `SECTIONS` 数组。各 section 的 `_index.md` 标题与 `label` 保持一致。路径 id 与展示名解耦：改名只改 `label` / `nav` / `_index.md`，不改目录，避免 URL 变化。
+六个顶级 section 定义在 `src/lib/sections.ts`，`SECTION_META.label` 是完整展示名（`中文 · English`，用于分类页标题、首页卡片、面包屑），`nav` 是顶部导航栏用的英文短名。新增 section 先改 `SECTIONS` 数组。各 section 的 `_index.md` 标题与 `label` 保持一致。路径 id 与展示名解耦：改名默认只改 `label` / `nav` / `_index.md`，若改动目录则同步补齐 `redirects`。
 
 | section | 展示名（导航） | 用途 |
 |---|---|---|
-| `tech-stack` | 技术栈 · Tech Map（Tech Map） | 已内化的技术与知识，按学科 / 主题组织，不是课程目录 |
+| `tech-map` | 技术栈 · Tech Map（Tech Map） | 已内化的技术与知识，按学科 / 主题组织，不是课程目录 |
 | `career` | 事业 · Career（Career） | 实习、求职、职场思考、家教等有偿工作 |
 | `academics` | 学业 · Academics（Academics） | 学校事务：课程、竞赛、科研、学生工作 |
 | `love-interests` | 生活 · Love & Interests（Love & Interests） | 生活、爱好与情感 |
@@ -91,16 +91,16 @@ src/content/posts/tech-stack/foreign-languages/english/ielts/ielts-notes.md
 
 ### 归类决策
 
-- **能脱离具体课程独立成立、已经学懂的知识单元**（如「贝叶斯决策」「SVM」「Go 并发」）→ `tech-stack`。
+- **能脱离具体课程独立成立、已经学懂的知识单元**（如「Git 使用」「贝叶斯决策」「SVM」）→ `tech-map`。
 - **面向某门课、某场考试，或助教、社会实践等校内工作** → `academics`：
   - 课程：`curriculum/<年级>/<学期>/<课程名>/`
   - 竞赛：`contests/<赛事>/`，赛事目录用 kebab-case 英文加年份，如 `fengru-cup-2025`、`mathematical-modeling/cumcm`
   - 科研：`research/`
   - 学生工作：`student-affair/`，下分助教 `ta/` 和社会实践 `social-practice/`
-- **职业相关** → `career`。实习面经和秋招面经分别放在 `internship-interviews/`、`autumn-recruitment-interviews/`，每家公司一篇；家教简历是 `career/tutor-resume.md`，家教讲义属于高中知识，放 `tech-stack/high-school-knowledge/`。
+- **职业相关** → `career`。实习面经和秋招面经分别放在 `internship-interviews/`、`autumn-recruitment-interviews/`，每家公司一篇；家教简历是 `career/tutor-resume.md`，家教讲义属于高中知识，放 `tech-map/08-high-school-knowledge/`。
 - 生活、兴趣、情感 → `love-interests`；目标、规划、复盘、学习经验总结 → `plan-think`；健康、健身 → `health-fitness`，下分饮食 `diet/`、健身 `workout/`、篮球 `basketball/`。
 
-`academics` 是学校课程体系的投影：这门课讲了什么、会考什么。`tech-stack` 是已内化知识的投影：按知识体系重新组织、能独立成立。同一份课程材料可以两边各有产物，但放进 `tech-stack` 前必须剥掉课程外壳，并经过 owner 打磨或 review。
+`academics` 是学校课程体系的投影：这门课讲了什么、会考什么。`tech-map` 是已内化知识的投影：按知识体系重新组织、能独立成立。同一份课程材料可以两边各有产物，但放进 `tech-map` 前必须剥掉课程外壳，并经过 owner 打磨或 review。
 
 ### academics 的写法
 
@@ -111,11 +111,11 @@ src/content/posts/tech-stack/foreign-languages/english/ielts/ielts-notes.md
 - **写作目标**：让有前置知识的读者能学懂这门课、应对考试，所以可以带「第几讲」「考点清单」「考前速成」等课程框架。照实记录课程怎么讲、怎么考，哪怕课程本身零散，也不改写成脱离课程的通用知识。
 - **发布门槛**：允许在 owner 逐篇 review 前发布，但必须忠实于源材料并通过推送前检查。
 
-### tech-stack 的写法
+### tech-map 的写法
 
-- **准入**：只放 owner 真正学过、消化过的知识单元。没掌握的不放。
+- **准入**：只放 owner 真正学过、消化过的知识单元。没掌握的不放，也不预建无文章的空子目录或 TODO 占位。
 - **发布门槛（硬规则）**：叶子文章必须经 owner 亲自打磨或逐篇 review 并明确认可后才能发布，agent 不得直接发布草稿。
-- **目录**：按学科 / 主题切分（如 `artificial-intelligence/computer-vision/`、`math/`），不出现课程结构和「第几讲」。高中知识统一放 `high-school-knowledge/<学科>/<专题>/`。
+- **目录**：按学科 / 主题切分，文件夹与文章统一使用两位补零数字前缀控制顺序（如 `00-tooling/`、`01-math/`、`03-programming-language/00-c/`），不出现课程结构和「第几讲」。高中知识统一放 `08-high-school-knowledge/<学科>/<专题>/`。
 - **写法**：按清晰的逻辑链重组，讲全并给完整算例，让 owner 重读能快速重建认知，别人读完也能掌握。来源是课程时，要剥掉讲次、考点、应试套路后重写。
 
 ## 五、Frontmatter 与排序
@@ -138,7 +138,7 @@ schema 定义在 `src/content.config.ts`：
 
 排序分两套，互不影响：
 
-- **目录内**（落地页子项列表、文章页上一篇 / 下一篇）按文件名升序。靠文件名前缀控制顺序：文章用两位补零的 `00-` / `01-`，需要排序的文件夹用 `1-` / `2-`。展示名由 `title` 决定，与文件名无关。
+- **目录内**（落地页子项列表、文章页上一篇 / 下一篇）按文件名升序。靠文件名前缀控制顺序：同一父目录下的文章和需要排序的文件夹统一用两位补零的 `00-` / `01-` 连号（`academics/curriculum/` 的年级与学期目录沿用 `1-freshman` / `1-fall`）。展示名由 `title` 决定，与文件名无关。
 - **跨目录文章流**（首页最新、标签页、Changelog）按 `date` 倒序，只收有 `date` 的文章。
 
 **改 URL 必须加跳转**：已发布文章因重新编号或移动目录而改了 URL 时，在 `astro.config.mjs` 的 `redirects` 里加旧路径到新路径的映射，并在构建产物中确认旧路径生成了跳转页。

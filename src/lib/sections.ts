@@ -1,8 +1,8 @@
-export const SECTIONS = ['tech-stack', 'career', 'academics', 'love-interests', 'plan-think', 'health-fitness'] as const;
+export const SECTIONS = ['tech-map', 'career', 'academics', 'love-interests', 'plan-think', 'health-fitness'] as const;
 export type Section = (typeof SECTIONS)[number];
 
 export const SECTION_META: Record<Section, { label: string; nav: string; description: string; color: string; icon: string }> = {
-  'tech-stack': {
+  'tech-map': {
     label: '技术栈 · Tech Map',
     nav: 'Tech Map',
     description: 'Math · Code · Design · Philosophy',

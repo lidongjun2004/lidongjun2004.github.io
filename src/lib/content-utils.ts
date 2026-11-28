@@ -53,7 +53,7 @@ interface ContentChildren {
 /**
  * Unified ordering for both folders and documents.
  * Sort purely by file id (the path) ascending, so filename prefixes like
- * `00-` / `01-` (and `1-freshman` / `2-sophomore` for folders) drive order.
+ * `00-` / `01-` (and `1-freshman` / `2-sophomore` for curriculum folders) drive order.
  * Returns a negative number if `a` should come before `b`.
  */
 export function compareByOrder(a: any, b: any): number {
@@ -62,8 +62,8 @@ export function compareByOrder(a: any, b: any): number {
 
 /**
  * List direct children (folders and documents) of a given directory path.
- * e.g. parentPath = "tech-stack" returns folders like "tech-stack/backend"
- * and docs like "tech-stack/go-concurrency-patterns"
+ * e.g. parentPath = "tech-map" returns folders like "tech-map/00-tooling"
+ * and docs like "tech-map/03-programming-language/00-c/00-pitfalls"
  */
 export function listChildren(allPosts: any[], parentPath: string): ContentChildren {
   const prefix = parentPath + '/';

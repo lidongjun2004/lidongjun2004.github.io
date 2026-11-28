@@ -7,6 +7,12 @@ export interface SiteUpdate {
 
 export const SITE_UPDATES: SiteUpdate[] = [
   {
+    date: '2026-11-28',
+    title: '技术栈目录重整与工具模块开张',
+    description: '仓库与路由统一更名为 tech-map，首位新增「工具与环境」模块；清理无文章的空子目录与占位内容，将 C 与 C++ 笔记拆分开，板块内文件夹与文章统一采用两位数字前缀排序，旧地址自动跳转。',
+    icon: '🛠️',
+  },
+  {
     date: '2026-11-23',
     title: '幕布课程笔记并入学业',
     description: '大一到大二的幕布课程笔记（线性代数总结、数学分析、热学、概率论等 38 篇）并入对应课程，各学期新增水课目录。',
