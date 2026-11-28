@@ -8,6 +8,12 @@ export interface SiteUpdate {
 export const SITE_UPDATES: SiteUpdate[] = [
   {
     date: '2026-11-28',
+    title: '课程板块去重精简',
+    description: '移除学业课程板块中已被 BUAA-42-library 资料库完整收录的 28 篇往年题与 138 篇平时作业，保留全部考前速成、知识点讲义与个人总结，旧链接自动跳转至对应课程栏目。',
+    icon: '🧹',
+  },
+  {
+    date: '2026-11-28',
     title: '技术栈目录重整与工具模块开张',
     description: '仓库与路由统一更名为 tech-map，首位新增「工具与环境」模块；清理无文章的空子目录与占位内容，将 C 与 C++ 笔记拆分开，板块内文件夹与文章统一采用两位数字前缀排序，旧地址自动跳转。',
     icon: '🛠️',
