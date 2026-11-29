@@ -703,6 +703,7 @@ export default defineConfig({
     '/academics/programming-ta-notes':
       '/academics/student-affair/ta/programming-ta-notes',
     '/academics/helpful-document': '/plan-think/helpful-document',
+    '/career/tutor-resume': '/career',
     ...techStackRedirects,
   }, deletedCurriculumRedirects),
   vite: {
