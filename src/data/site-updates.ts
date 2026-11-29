@@ -7,6 +7,12 @@ export interface SiteUpdate {
 
 export const SITE_UPDATES: SiteUpdate[] = [
   {
+    date: '2026-11-29',
+    title: '课程真题与作业迁入资料库',
+    description: '学业课程板块剩余的 102 篇往年题与 77 篇作业已全部整理进 BUAA-42-library 资料库，博客各课只保留考前速成与知识点讲义，旧链接自动跳转至对应课程页。',
+    icon: '📦',
+  },
+  {
     date: '2026-11-28',
     title: '课程板块去重精简',
     description: '移除学业课程板块中已被 BUAA-42-library 资料库完整收录的 28 篇往年题与 138 篇平时作业，保留全部考前速成、知识点讲义与个人总结，旧链接自动跳转至对应课程栏目。',
