@@ -27,7 +27,7 @@ int main()
 }
 ```
 
-这里没用 `#include <bits/stdc++.h>`。这个头文件只有 GCC 有，macOS 自带的 clang 编译会报 `'bits/stdc++.h' file not found`。
+我另一份 C++ 模板把前五行换成了一行 `#include <bits/stdc++.h>`，其余相同。这个头文件只有 GCC 有，考场用 GCC 编译时可以这么写；macOS 自带的 clang 没有它，会报 `'bits/stdc++.h' file not found`。
 
 ## C 语言缺省源
 
