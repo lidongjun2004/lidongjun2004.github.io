@@ -2,6 +2,7 @@
 title: IELTS Speaking
 description: 雅思口语答题技巧与题库整理
 date: 2026-04-05
+updated: 2026-11-29
 ---
 
 ## 答题技巧
@@ -21,6 +22,46 @@ date: 2026-04-05
 - **Introduction** — 引入话题
 - **Main Points** — First, Second, Third, ...
 - **Conclusion** — Future / Feelings
+
+#### Part 3
+
+先判断题型，再套对应结构。每类最后一步的总结可以省略。
+
+##### Opinion 观点类
+
+- **State your opinion** — In my opinion..., I believe that...
+- **Give reasons** — One reason for this is that..., Additionally..., Furthermore...
+- **Provide examples** — For example..., For instance..., A case in point is...
+- **Conclusion (optional)** — In conclusion..., Overall..., To sum up...
+
+##### Comparison 对比类
+
+- **Introduce the comparison** — In comparison..., On the one hand..., On the other hand..., Whereas...
+- **Explain the first idea** — In the past..., Previously..., Traditionally...
+- **Explain the second idea** — Nowadays..., Currently..., In contrast...
+- **Provide examples** — For instance..., Such as..., A good example is...
+- **Conclusion (optional)** — Overall..., In summary..., To conclude...
+
+##### Cause and Effect 因果类
+
+- **Introduce the topic** — This issue arises from..., This is due to...
+- **Explain the cause or effect** — One major effect is..., As a result..., Consequently...
+- **Provide examples** — For instance..., For example..., A good illustration of this is...
+- **Conclusion (optional)** — In conclusion..., To sum up..., Therefore...
+
+##### Problem-Solution 问题解决类
+
+- **State the problem** — The main issue is..., One major problem is that..., A key challenge is...
+- **Give a solution** — One possible solution is..., To solve this..., Another approach could be...
+- **Explain how the solution works** — This would result in..., By doing this..., Consequently...
+- **Conclusion (optional)** — In summary..., Overall..., Therefore...
+
+##### Hypothetical 假设类
+
+- **Introduce the hypothesis** — If..., In the case of..., Assuming that...
+- **Explain the potential outcomes** — One possible outcome is..., Another likely result would be..., It is likely that...
+- **Provide examples (optional)** — For instance..., For example..., This could lead to...
+- **Conclusion (optional)** — To conclude..., In summary..., Overall...
 
 ---
 
@@ -151,7 +192,7 @@ I have been a big fan of cycling since my childhood, which can give me a sense o
 
 > Paraphrase: thinks → considers / regards / in her opinion / in her view / from her perspective; strong → firm / unchangeable; opinions → beliefs / ideas
 
-**Part 2**
+**Part 2：**
 
 My mother always has strong opinions on my hobbies and lifestyles.
 
@@ -163,7 +204,7 @@ Lastly, she thinks no matter what I have to do, I shouldn't go to bed after midn
 
 I have a complex feeling about it, because I know she wants to make me have a better life. But it's not the best life in my sight. So I insist to have the hobbies and the lifestyle as usual. I wish there's a time she can understand me.
 
-**Part 3**
+**Part 3：**
 
 **1. What do young people have strong opinions about?**
 
@@ -209,7 +250,7 @@ So it's really important to do so.
 
 #### Describe a person who likes to read a lot
 
-**Part 2**
+**Part 2：**
 
 I want to talk about my best friend Peter, who is my primary school classmates and likes reading books a lot.
 We knew each other because we were both keen on some topics. After that we began to read together.
@@ -225,7 +266,7 @@ Third, relaxation is the best thing he can get from reading, especially after a 
 
 In the future, we may reading more books together and discuss the benefit of reading.
 
-**Part 3**
+**Part 3：**
 
 **1. Why are many people so keen on reading?** *(Reasons 原因类)*
 
@@ -267,7 +308,7 @@ It has multiple benefits for each age to read.
 
 #### Describe an old friend you had lost touch with and got in contact with again
 
-**Part 2**
+**Part 2：**
 
 I'm going to talk about a friend I hadn't seen for a long time but we met each other a few days before. It's my classmate in primary school called Peter, who is my best friend at that time.
 
@@ -279,7 +320,7 @@ Just a few days ago, I surprisingly met him somewhere near my primary school. He
 
 I feel extremely delighted to have my best friend with me again.
 
-**Part 3**
+**Part 3：**
 
 **1. Is it better to have a lot of friends than just a few friends?** *(Giving opinions 观点类)*
 
@@ -319,7 +360,7 @@ We will not only struggle to keep in touch with them, but also suffer from the d
 
 #### Describe your favourite food at a traditional festival or a special event in your country
 
-**Part 2**
+**Part 2：**
 
 I want to talk about hot pot, which is my favorite food in family reunion day in winter.
 
