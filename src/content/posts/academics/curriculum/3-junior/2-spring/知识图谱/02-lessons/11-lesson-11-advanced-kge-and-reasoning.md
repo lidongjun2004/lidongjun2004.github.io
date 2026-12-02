@@ -1,568 +1,282 @@
 ---
 title: "第十一讲 · 复杂场景下的知识表示学习与推理"
-description: "从复杂关系建模扩展到静态、动态、时序、多模态、低资源与归纳式知识图谱推理"
+description: "严格证明平移与双线性模型在一对多、对称、反对称、逆与复合关系上的表达能力边界，推演 TransH/R/D、ComplEx、RotatE、HAKE、R-GCN/CompGCN 与动态归纳推理"
 date: 2026-06-25
-updated: 2026-08-23
-tags: ["数学"]
+updated: 2026-12-03
+tags: ["AI"]
 ---
 
-<!-- markdownlint-disable MD028 MD032 MD040 -->
+第十讲的 TransE 简洁高效，但放到真实复杂图谱上很快暴露出几个怎么调超参都绕不过去的**代数局限**：比如同一个国家底下有几百座城市，TransE 学完会把“北京”、“上海”、“广州”三个城市的向量往同一个点上挤；遇到“同学”、“配偶”这种对称关系，TransE 学出来的关系向量又会退化成零向量。
 
-> 对应 PPT：第11讲
-> 第 10 讲的深化——专门讲"如何建模不同的关系特性"（1-N/N-N/对称/逆反/组合/层次）。重点：TransE 家族完整对比、张量分解改进、特定空间模型。
-
----
-
-## 1. 关系特性分类
-
-### 1.1 复杂映射特性（4 类）
-
-| 类型 | 含义 | 例子 |
-|---|---|---|
-| **1-1** | 一对一 | (北京, 首都, 中国) |
-| **1-N** | 一对多 | (中国, 有城市, 北京/上海/广州) |
-| **N-1** | 多对一 | (小明/小强, 出生于, 北京) |
-| **N-N** | 多对多 | 多名球员效力于多支俱乐部，如 C 罗关联皇家马德里和曼联 |
-
-> "1"位置是**唯一性实体**，"N"位置是**非唯一性实体**。
-
-### 1.2 多种关系模式（4 类）
-
-| 模式 | 含义 | 例子 |
-|---|---|---|
-| **对称关系** | $(h, r, t) \Rightarrow (t, r, h)$ | 夫妻、朋友 |
-| **反对称关系** | $(h, r, t) \Rightarrow \neg(t, r, h)$ | 老师 |
-| **逆反关系** | $(h, r_1, t) \wedge (t, r_2, h)$ | 球员 ↔ 效力于 |
-| **组合关系** | $r_1 + r_2 = r_3$ | (小明, 出生于, 北京) + (北京, 首都, 中国) → (小明, 国籍, 中国) |
-
-### 1.3 实体间层次关系
-
-- 中国 > 广西省 > 桂林市（**自顶向下**的层次）
-- 双曲空间 / 极坐标可建模这种树状结构
+这一讲模型变体众多（也是期末选择与简答题的高频区，如 2026 春选择题第 14、16 题）。不用死记二十几个缩写的流水账——只要先亲手做一遍**两行代数证明**，看清基础模型到底在什么关系特性上卡了壳，后面所有 TransH / TransR / TransD、ComplEx、RotatE、HAKE 以及图神经网络 R-GCN / CompGCN 的设计动机就全串起来了。
 
 ---
 
-## 2. 基础模型的局限
+## 一、关系的三大核心特性与基础模型的代数局限证明
 
-| 模型 | 局限 |
-|---|---|
-| **TransE** | 不能建模 1-N（强制 t 相等）；对称关系 → $\mathbf{r}=0$；无法建模层次 |
-| **RESCAL** | 每个关系需要完整矩阵，参数量较大 |
-| **DistMult** | 对角双线性打分对头尾天然对称，难以表示反对称关系 |
+### 1.1 知识图谱中的三组复杂关系特性
+
+课程将关系的复杂性拆解为三个维度（“**4 类映射基数 + 4 类代数模式 + 1 类层次结构**”）：
+
+1. **四类复杂映射基数（Mapping Properties）**：
+   - **1-1（一对一）**：`(北京, 首都属于, 中国)`；
+   - **1-N（一对多）**：`(中国, 拥有城市, 北京 / 上海 / 广州)`（头固定，尾不唯一）；
+   - **N-1（多对一）**：`(鲁迅 / 巴金, 出生于国家, 中国)`（尾固定，头不唯一）；
+   - **N-N（多对多）**：`(C罗 / 本泽马, 曾效力于, 皇马 / 尤文图斯)`。
+2. **四类代数关系模式（Relation Patterns，期末高频考点）**：
+   - **对称关系（Symmetry）**：$\forall x, y,\ r(x, y) \Rightarrow r(y, x)$，例如 `配偶`、`朋友`、`接壤`；
+   - **反对称关系（Antisymmetry）**：$\forall x, y,\ r(x, y) \Rightarrow \neg r(y, x)$（当 $x \neq y$），例如 `父亲`、`老师`、`上级`；
+   - **逆关系（Inversion）**：$\forall x, y,\ r_1(x, y) \Leftrightarrow r_2(y, x)$，例如 `导师` $\leftrightarrow$ `学生`、`执教` $\leftrightarrow$ `主教练是`；
+   - **复合 / 组合关系（Composition）**：$\forall x, y, z,\ r_1(x, y) \land r_2(y, z) \Rightarrow r_3(x, z)$，例如 `母亲 + 配偶 = 父亲`、`出生于城市 + 所属国 = 国籍`。
+3. **语义层次树结构（Hierarchy）**：自顶向下呈指数分叉的概念或行政区划树，如 `中国 → 广西壮族自治区 → 桂林市`。
+
+### 1.2 两行代数看穿 TransE 与 DistMult 为什么受限（核心证明）
+
+我们直接用理想零误差条件写出方程，核查 **TransE**（$\mathbf{h} + \mathbf{r} = \mathbf{t}$）和对角双线性模型 **DistMult**（$f_r(h, t) = \mathbf{h}^\top \text{diag}(\mathbf{r}) \mathbf{t} = \sum_{i=1}^d h_i r_i t_i$）各自卡在哪里：
+
+- **局限 1：TransE 难以处理 1-N / N-1 / N-N 复杂映射**
+  设 $r = \texttt{拥有城市}$（1-N），同时成立 $(h, r, t_1)$ 与 $(h, r, t_2)$（如 $t_1=\text{北京}, t_2=\text{上海}$）。若两者都逼近零误差：
+
+  $$
+  \begin{cases} \mathbf{h} + \mathbf{r} = \mathbf{t}_1 \\ \mathbf{h} + \mathbf{r} = \mathbf{t}_2 \end{cases} \implies \mathbf{t}_1 = \mathbf{t}_2 \quad (\text{北京和上海被迫坍缩成同一个向量})
+  $$
+
+  同理，N-1 关系会逼迫不同头实体 $\mathbf{h}_1 = \mathbf{h}_2$。原因在于同一个实体在不同关系下只有唯一一个固定表示。
+- **局限 2：TransE 无法建模非平凡对称关系（2026 春选择题第 16 题考点）**
+  设 $r = \texttt{配偶}$ 为对称关系，同时成立 $(h, r, t)$ 与 $(t, r, h)$（且 $h \neq t$）。两式联立相加：
+
+  $$
+  \begin{cases} \mathbf{h} + \mathbf{r} = \mathbf{t} \\ \mathbf{t} + \mathbf{r} = \mathbf{h} \end{cases} \implies (\mathbf{h} + \mathbf{t}) + 2\mathbf{r} = (\mathbf{t} + \mathbf{h}) \implies \mathbf{r} = \mathbf{0} \ \text{且} \ \mathbf{h} = \mathbf{t}
+  $$
+
+  关系向量退化为零向量，两个不同实体也被压成同一点。（注：TransE 可以建模**反对称** $\mathbf{r} \neq \mathbf{0}$、**逆关系** $\mathbf{r}_2 = -\mathbf{r}_1$ 和**复合关系** $\mathbf{r}_3 = \mathbf{r}_1 + \mathbf{r}_2$。）
+- **局限 3：DistMult 天生无法建模反对称关系**
+  因为实数标量乘法满足**交换律（$h_i t_i = t_i h_i$）**，对任意 $h, t$ 恒有：
+
+  $$
+  f_r(h, t) = \sum_{i=1}^{d} h_i \, r_i \, t_i = \sum_{i=1}^{d} t_i \, r_i \, h_i \equiv f_r(t, h)
+  $$
+
+  只要 `(牛老师, 指导学生, 小李)` 得高分，反过来的 `(小李, 指导学生, 牛老师)` 必定获得完全相同的分数，所有关系在 DistMult 中都被强行对称化了。
 
 ---
 
-## 3. 基于关系感知映射的模型
+## 二、攻克 1-N/N-1/N-N：关系感知映射族（TransH $\to$ TransR $\to$ TransD）
 
-### 3.1 模型总览
+既然 TransE 在 1-N 上受限是因为实体缺乏按当前关系过滤无关特征的自由度，改进思路就是：**先让实体经过一个与关系 $r$ 绑定的投影算子变成关系特定向量 $(\mathbf{h}_\perp, \mathbf{t}_\perp)$，再执行平移 $\mathbf{h}_\perp + \mathbf{r} \approx \mathbf{t}_\perp$**。
 
-| 模型 | 表示空间 | 打分函数 | 特点 |
-|---|---|---|---|
-| **TransH** | 实数 | $\|\mathbf{h}_\perp + \mathbf{r} - \mathbf{t}_\perp\|$ | 关系超平面投影 |
-| **TransR** | 实数 | $\|M_r\mathbf{h} + \mathbf{r} - M_r\mathbf{t}\|$ | 关系空间投影 |
-| **STransE** | 实数 | $\|M_r^1 \mathbf{h} + \mathbf{r} - M_r^2 \mathbf{t}\|$ | 头尾实体**不同投影** |
-| **TransD** | 实数 | $\|M_{rh}\mathbf{h}+\mathbf{r}-M_{rt}\mathbf{t}\|$ | **自适应稀疏投影** |
-| **TransF** | 实数 | $(\mathbf{h}+\mathbf{r})^T\mathbf{t} + \mathbf{h}^T(\mathbf{t}-\mathbf{r})$ | 放松约束 |
-| **TransA** | 实数 | $(\mathbf{h}+\mathbf{r}-\mathbf{t})^T M_r (\mathbf{h}+\mathbf{r}-\mathbf{t})$ | 马氏距离 |
+### 2.1 TransH（AAAI 2014）：每个关系一张超平面（2026 春选择题第 14 题原题）
 
-### 3.2 TransH
-
-- 每个关系 r 对应**超平面法向量** $\mathbf{w}_r$
-- 实体投影到超平面再平移
+**TransH** 为每个关系 $r$ 配备两个向量：超平面**单位法向量 $\mathbf{w}_r$**（满足 $\lVert \mathbf{w}_r \rVert_2 = 1$）和位于该超平面内的平移向量 $\mathbf{d}_r$（满足正交约束 $\mathbf{w}_r^\top \mathbf{d}_r \approx 0$）。平移前，先把 $\mathbf{h}$ 和 $\mathbf{t}$ 正交投影到关系 $r$ 的超平面上：
 
 ![TransH 将实体投影到关系超平面后再平移](/images/knowledge-graph/transh-projection.png)
 
-- 投影公式：
 $$
-\mathbf{h}_\perp = \mathbf{h} - \mathbf{w}_r^T \mathbf{h} \mathbf{w}_r
+\mathbf{h}_\perp = \mathbf{h} - (\mathbf{w}_r^\top \mathbf{h})\mathbf{w}_r, \qquad \mathbf{t}_\perp = \mathbf{t} - (\mathbf{w}_r^\top \mathbf{t})\mathbf{w}_r, \qquad E(h, r, t) = \lVert \mathbf{h}_\perp + \mathbf{d}_r - \mathbf{t}_\perp \rVert_2^2
 $$
-$$
-\mathbf{t}_\perp = \mathbf{t} - \mathbf{w}_r^T \mathbf{t} \mathbf{w}_r
-$$
-- **缺点**：同一关系的所有实体都投影到**同一个**超平面，无法精细区分
 
-### 3.3 TransR / STransE / TransD
+**用二维数字看清它怎么解决 1-N 关系**：设 $\mathbf{t}_1(\text{北京}) = [3, \mathbf{1}]^\top$，$\mathbf{t}_2(\text{上海}) = [3, \mathbf{9}]^\top$（两个实体原向量并不相等）。只要关系 `拥有城市` 将超平面法向量学成 $\mathbf{w}_r = [0, 1]^\top$：
 
-| 模型 | 关键创新 | 优缺点 |
-|---|---|---|
-| **TransR** | 每个关系一个投影矩阵 $M_r$ | 实体/关系空间分离；参数多 |
-| **STransE** | 头/尾实体**分别投影** $M_r^1, M_r^2$ | 更灵活；参数更多 |
-| **TransD** | **自适应稀疏投影矩阵** $M_{rh} = \mathbf{r}_p \mathbf{h}_p^T + I$ | 减少参数 |
+- 北京投影后：$\mathbf{t}_{1\perp} = [3, 1]^\top - (1 \times [0, 1]^\top) = [3, 0]^\top$；
+- 上海投影后：$\mathbf{t}_{2\perp} = [3, 9]^\top - (9 \times [0, 1]^\top) = [3, 0]^\top$。
+$\mathbf{t}_1 \neq \mathbf{t}_2$ 在原空间保留了各自的独有特征，但在 `拥有城市` 超平面上投影到了同一点 $[3, 0]^\top$，从而同时匹配 $\mathbf{h}_\perp(\text{中国}) + \mathbf{d}_r$。
 
-> **TransD 的投影公式**：
-> - $M_{rh} = \mathbf{r}_p \mathbf{h}_p^T + I$
-> - $M_{rt} = \mathbf{r}_p \mathbf{t}_p^T + I$
-> - 头尾实体分别投影 → 自适应
+### 2.2 TransR $\to$ STransE $\to$ TransD：从跨空间矩阵投影到动态外积降参
 
-### 3.4 TransF
+后续变体沿着“分离实体与关系空间 $\to$ 降低矩阵参数量”继续演进：
 
-- 放松 TransE 的硬约束：头实体+关系 ≠ 必须等于尾实体，只需**保持相同方向**
-- $E = (\mathbf{h}+\mathbf{r})^T\mathbf{t} + \mathbf{h}^T(\mathbf{t}-\mathbf{r})$
-
-### 3.5 TransA / TransM
-
-- **TransA**：欧氏距离 → 加权马氏距离（对不同分量加权）
-- **TransM**：降低 1-N 关系权重
+| 模型名称 | 投影公式与打分核心 | 单关系参数量 | 核心改进与局限 |
+| --- | --- | --- | --- |
+| **TransH** | $\mathbf{h}_\perp = \mathbf{h} - \mathbf{w}_r^\top\mathbf{h}\mathbf{w}_r \in \mathbb{R}^d$ | $2d$ | 轻量解决 1-N，但实体与关系仍处同一空间 |
+| **TransR**（AAAI 2015） | $\mathbf{h}_r = \mathbf{M}_r \mathbf{h},\ \mathbf{t}_r = \mathbf{M}_r \mathbf{t} \in \mathbb{R}^k$（$\mathbf{M}_r \in \mathbb{R}^{k \times d}$） | $kd + k$ | 分离实体空间 $\mathbb{R}^d$ 与关系空间 $\mathbb{R}^k$；但满矩阵参数多且头尾共用 $\mathbf{M}_r$ |
+| **STransE** | $\mathbf{h}_r = \mathbf{M}_r^{(1)} \mathbf{h},\ \mathbf{t}_r = \mathbf{M}_r^{(2)} \mathbf{t}$ | $2kd + k$ | 头尾实体分别投影，表达更灵活但参数翻倍 |
+| **TransD**（ACL 2015，**重点公式**） | $\mathbf{M}_{rh} = \mathbf{r}_p \mathbf{h}_p^\top + \mathbf{I},\quad \mathbf{M}_{rt} = \mathbf{r}_p \mathbf{t}_p^\top + \mathbf{I}$ | $2k$（每实体另加 $d$） | 用投影向量的**外积 + 单位阵**动态合成同时依赖实体与关系的稀疏投影矩阵，$\mathbf{M}_{rh}\mathbf{h} = (\mathbf{h}_p^\top \mathbf{h})\mathbf{r}_p + \mathbf{h}$ 无需矩阵乘法 |
+| **TransF / TransA / PairRE** | TransF 放松为同向内积；TransA 引入马氏距离；**PairRE**：$\lVert \mathbf{h} \circ \mathbf{r}_h - \mathbf{t} \circ \mathbf{r}_t \rVert$ | $2d$（PairRE） | PairRE 用成对关系向量分别缩放头尾，实数域内兼顾 1-N 与 4 种关系模式（扩展有加平移项的 **TripleRE / TranS**） |
 
 ---
 
-## 4. 基于特定表示空间的模型
+## 三、覆盖四大代数关系模式：从复数共轭 ComplEx 到复平面旋转 RotatE
 
-### 4.1 4 个模型
+实数平移（TransE）处理不好**对称**，实数对角内积（DistMult）处理不好**反对称**。为了同时覆盖对称、反对称、逆关系与复合关系，两条路线共同引入了**复数空间 $\mathbb{C}^d$**。
 
-| 模型 | 表示空间 | 思想 |
-|---|---|---|
-| **KG2E** | 多维高斯空间 | 实体/关系表示为**高斯分布**，含**不确定性** |
-| **ManifoldE** | 流形空间 | 实体在球体内（不强制相等） |
-| **TorusE** | 紧李群环 | TransE 的李群环版本 |
-| **HAKE** | 极坐标系 | 模长+相角分别建模层次和语义 |
+### 3.1 改进语义匹配族：ComplEx（ICML 2016）用复数共轭打破交换律
 
-### 4.2 KG2E（不确定性建模）
-
-- 实体/关系嵌入**多维高斯分布** $\mathcal{N}(\mu, \Sigma)$
-- $\mu$ = 中心位置，$\Sigma$ = 不确定度
-- 先得到实体差分分布：
+**ComplEx** 把实体和关系表示为复数向量 $\mathbf{h}, \mathbf{r}, \mathbf{t} \in \mathbb{C}^d$（$\mathbf{h} = \mathbf{h}_{\text{re}} + \mathrm{i}\mathbf{h}_{\text{im}}$），在计算三线性内积时对**尾实体取复共轭 $\bar{\mathbf{t}} = \mathbf{t}_{\text{re}} - \mathrm{i}\mathbf{t}_{\text{im}}$**，最后取实部打分：
 
 $$
-(t-h)\sim\mathcal N(\mu_e,\Sigma_e),\qquad
-\mu_e=\mu_t-\mu_h,\quad\Sigma_e=\Sigma_t+\Sigma_h
+\begin{aligned}
+f_r(h, t) &= \text{Re}\big(\langle \mathbf{h}, \mathbf{r}, \bar{\mathbf{t}} \rangle\big) = \text{Re}\left(\sum_{k=1}^{d} h_k \, r_k \, \bar{t}_k\right) \\
+&= \langle \mathbf{r}_{\text{re}}, \mathbf{h}_{\text{re}}, \mathbf{t}_{\text{re}} \rangle + \langle \mathbf{r}_{\text{re}}, \mathbf{h}_{\text{im}}, \mathbf{t}_{\text{im}} \rangle + \underbrace{\langle \mathbf{r}_{\text{im}}, \mathbf{h}_{\text{re}}, \mathbf{t}_{\text{im}} \rangle - \langle \mathbf{r}_{\text{im}}, \mathbf{h}_{\text{im}}, \mathbf{t}_{\text{re}} \rangle}_{\text{调换 } h \leftrightarrow t \text{ 时变号的反对称交叉项}}
+\end{aligned}
 $$
 
-- 再用 KL 散度或期望似然比较该分布与关系分布 $\mathcal N(\mu_r,\Sigma_r)$
+- 当关系 $r$ 为**对称关系**时，令虚部 $\mathbf{r}_{\text{im}} = \mathbf{0}$，后两项归零，恢复对称性 $f_r(h, t) = f_r(t, h)$；
+- 当关系 $r$ 为**反对称关系**时，令实部 $\mathbf{r}_{\text{re}} = \mathbf{0}$，调换头尾立即变反号 $f_r(t, h) = -f_r(h, t)$；
+- 取共轭关系 $\bar{\mathbf{r}}$ 即自然表达**逆关系** $f_{\bar{r}}(t, h) = f_r(h, t)$。但由于双线性内积不建立点对点的几何双射，ComplEx（以及采用循环相关的 **HolE**、双嵌入逆关系的 **SimplE**）仍**难以精确建模复合关系**。
 
-> KG2E 同时表示复杂映射特性和不确定性，这是它与确定性点向量模型的主要区别。
+### 3.2 旋转操作族代表：RotatE（ICLR 2019）同时建模四大关系模式（必考证明）
 
-### 4.3 ManifoldE（流形）
+基于欧拉公式 $e^{\mathrm{i}\theta} = \cos\theta + \mathrm{i}\sin\theta$，**RotatE**（**2026 春期末选择题第 16 题答案**）将 $\mathbf{h}, \mathbf{t} \in \mathbb{C}^d$ 嵌入复数空间，并将关系 $\mathbf{r} \in \mathbb{C}^d$ 的**每一维复分量约束为单位模长 $\lvert r_k \rvert = 1$**（即 $r_k = e^{\mathrm{i}\theta_{r, k}}$，对应复平面逆时针旋转角 $\theta_{r, k} \in (-\pi, \pi]$），定义逐元素复数乘法旋转打分：
 
-- 打破"点 = 点"的硬约束
-- 头实体和关系为**球心**，尾实体在**球内**：
 $$
-E(h, r, t) = MF(\mathbf{h}, \mathbf{r}, \mathbf{t}) - D_r^2
-$$
-- 巧妙解决 1-N 问题：1-N 的多个 t 只要都在球内即可
-
-### 4.4 TorusE（紧李群环）
-
-- 把 TransE 搬到**李群环**上
-- 同一头实体不同尾实体的**差值可以相同** → 建模 1-N
-- 打分函数：
-$$
-E_{L1}(h, r, t) = 2 d_{L1}(\mathbf{h} + \mathbf{r}, \mathbf{t})
+E(h, r, t) = \lVert \mathbf{h} \circ \mathbf{r} - \mathbf{t} \rVert
 $$
 
-### 4.5 HAKE（极坐标建模）
+下面给出 **RotatE 同时建模全部 4 种关系模式的相位充要条件证明**：
 
-- 实体/关系表示为极坐标 $(\rho, \phi)$
-- **模长** $\rho$ 建模**层次**（同一层 → 相同模长）
-- **相角** $\phi$ 建模**语义**（同一类 → 相近相角）
-- 数学：`$\mathbf{h} \circ \mathbf{r}$` 在极坐标下 = 模长相乘 + 相角相加
+1. **对称关系（Symmetry）**：$\mathbf{t} = \mathbf{h} \circ \mathbf{r} \land \mathbf{h} = \mathbf{t} \circ \mathbf{r} \implies r_k^2 = e^{\mathrm{i} 2\theta_{r, k}} = 1 \iff \mathbf{\theta_{r, k} = 0 \text{ 或 } \pi}$（即 $r_k = \pm 1$，旋转 $180^\circ$ 再转 $180^\circ$ 回到原点，且 $\mathbf{t} = -\mathbf{h} \neq \mathbf{h}$ 不坍缩）；
+2. **反对称关系（Antisymmetry）**：$\mathbf{t} = \mathbf{h} \circ \mathbf{r} \Rightarrow \mathbf{t} \circ \mathbf{r} \neq \mathbf{h} \iff \mathbf{\theta_{r, k} \neq 0 \text{ 且 } \theta_{r, k} \neq \pi}$；
+3. **逆关系（Inversion）**：$\mathbf{t} = \mathbf{h} \circ \mathbf{r}_1 \Leftrightarrow \mathbf{h} = \mathbf{t} \circ \mathbf{r}_2 \iff \mathbf{r}_2 = \bar{\mathbf{r}}_1 \iff \mathbf{\theta_{r_2, k} = -\theta_{r_1, k}}$；
+4. **复合关系（Composition）**：$\mathbf{y} = \mathbf{x} \circ \mathbf{r}_1 \land \mathbf{z} = \mathbf{y} \circ \mathbf{r}_2 \Rightarrow \mathbf{z} = \mathbf{x} \circ \mathbf{r}_3 \iff \mathbf{r}_3 = \mathbf{r}_1 \circ \mathbf{r}_2 \iff \mathbf{\theta_{r_3, k} = (\theta_{r_1, k} + \theta_{r_2, k}) \bmod 2\pi}$。
+
+（后续 **QuatE** 进一步拓展至四元数空间实现双平面更稳定的哈密顿乘法旋转；**DualE** 引入对偶四元数同时统一旋转与平移。）
+
+### 3.3 特定几何空间与层次树建模（KG2E / ManifoldE / TorusE / Poincaré / HAKE）
+
+课件专门梳理了五种特殊表示空间模型：
+
+- **KG2E（多维高斯空间）**：将实体与关系表示为高斯分布 $\mathcal{N}(\boldsymbol{\mu}, \boldsymbol{\Sigma})$，均值表中心，协方差表**语义不确定度**，用 KL 散度打分；
+- **ManifoldE（流形） & TorusE（紧李群环）**：ManifoldE 将点匹配松弛为球面流形距离 $\lVert \mathbf{h}+\mathbf{r}-\mathbf{t} \rVert^2 = D_r^2$ 容纳 1-N 多尾实体；TorusE 在紧李群环面上做模平移；
+- **Poincaré（双曲庞加莱球）**：利用负曲率双曲空间靠近球壳边缘体积指数膨胀的特性，**球心附近放高层抽象概念，边缘放底层具体实例**，适合纯上下位分类树（如 WordNet）；
+- **HAKE（极坐标系层次感知嵌入，AAAI 2020）**：针对树状层级 + 同层多关系共存场景，采用极坐标 $(\rho, \phi)$：
+
+  ![HAKE 用模长表达层级、用相角表达同层语义](/images/knowledge-graph/hake-polar-space.png)
+
+  - **模长 $\rho$**（$\mathbf{h}_m \circ \mathbf{r}_m \approx \mathbf{t}_m$）建模**纵向概念层次深度**；
+  - **相角 $\phi$**（$(\boldsymbol{\phi}_h + \boldsymbol{\phi}_r) \bmod 2\pi \approx \boldsymbol{\phi}_t$）建模**同一层级内的横向语义区分**。
+
+把五大代表模型的关系建模能力汇总成速查表：
+
+| 模型 | 评分函数 $f_r(h, t)$（越高越合理） | 对称 | 反对称 | 逆关系 | 复合关系 | 1-N 复杂映射 |
+| --- | --- | :---: | :---: | :---: | :---: | :---: |
+| **TransE** | $-\lVert \mathbf{h} + \mathbf{r} - \mathbf{t} \rVert$ | $\times$ | $\checkmark$ | $\checkmark$ | $\checkmark$ | $\times$ |
+| **TransH / TransR** | $-\lVert \mathbf{h}_\perp + \mathbf{r} - \mathbf{t}_\perp \rVert$ | $\checkmark$ | $\checkmark$ | $\checkmark$ | $\times$ | $\checkmark$ |
+| **DistMult** | $\langle \mathbf{h}, \mathbf{r}, \mathbf{t} \rangle$ | $\checkmark$ | $\times$ | $\times$ | $\times$ | $\checkmark$（弱） |
+| **ComplEx** | $\text{Re}(\langle \mathbf{h}, \mathbf{r}, \bar{\mathbf{t}} \rangle)$ | $\checkmark$ | $\checkmark$ | $\checkmark$ | $\times$ | $\checkmark$ |
+| **RotatE** | $-\lVert \mathbf{h} \circ \mathbf{r} - \mathbf{t} \rVert \ (\lvert r_i \rvert=1)$ | $\checkmark$ | $\checkmark$ | $\checkmark$ | $\checkmark$ | $\checkmark$（局部） |
 
 ---
 
-## 5. 建模多种关系模式的 3 类方法
+## 四、高阶图神经网络推理（R-GCN / CompGCN）与动态归纳前沿
 
-### 5.1 总览
+### 4.1 R-GCN 与 CompGCN：聚合多跳异构邻域消息
 
-| 类型 | 代表模型 | 关键思想 |
-|---|---|---|
-| **改进张量分解** | ComplEx / HolE / SimplE | 打破交换律 |
-| **改进关系感知映射** | PairRE / TripleRE / TranS | 增加映射+平移 |
-| **旋转操作** | RotatE / QuatE / DualE | 复数/四元数旋转 |
-
-### 5.2 改进张量分解
-
-**ComplEx**（复数空间与共轭）：
-- 实体/关系嵌入**复数空间**
-- 使用带尾实体共轭的复数三线性打分
-- 打分函数：
-$$
-E(h, r, t) = \text{Re}(\mathbf{h}^T \text{diag}(\mathbf{r}) \bar{\mathbf{t}})
-$$
-- $\bar{\mathbf{t}}$ = 尾实体的**共轭**
-- **同时建模对称 + 反对称**
-
-**HolE**：
-- **循环相关运算** $\mathbf{r}^T (\mathbf{h} \star \mathbf{t})$
-- 头尾实体间的循环相关 → 同时建模对称/反对称
-- 但**不能建模组合关系**
-
-**SimplE**：
-- 为每个实体分别学习头角色嵌入 $\mathbf e^{(h)}$ 和尾角色嵌入 $\mathbf e^{(t)}$
-- 为每个关系构造**对应的逆关系**
-- 打分函数：
-$$
-E(h,r,t)=\frac{1}{2}\left(
-\langle\mathbf h^{(h)},\mathbf r,\mathbf t^{(t)}\rangle
-+\langle\mathbf t^{(h)},\mathbf r^{-1},\mathbf h^{(t)}\rangle
-\right)
-$$
-
-### 5.3 改进关系感知映射
-
-**PairRE**（**最优雅的方案**）：
-- 关系用**成对向量** $(\mathbf{r}_h, \mathbf{r}_t)$ 分别处理头/尾
-- 打分函数：
-$$
-E(h,r,t)=\left\lVert
-\mathbf h\circ\mathbf r_h-\mathbf t\circ\mathbf r_t
-\right\rVert
-$$
-- 满足约束：
-
-| 关系模式 | PairRE 约束 |
-|---|---|
-| 对称 | $\mathbf{r}_h^{\circ 2}=\mathbf{r}_t^{\circ 2}$ |
-| 反对称 | $\mathbf{r}_h^{\circ 2}\neq\mathbf{r}_t^{\circ 2}$ |
-| 逆反 | $\mathbf{r}_{1,h}\circ\mathbf{r}_{2,h}=\mathbf{r}_{1,t}\circ\mathbf{r}_{2,t}$ |
-| 组合（$r_3=r_1\circ r_2$） | $\mathbf{r}_{1,h}\circ\mathbf{r}_{2,h}\circ\mathbf{r}_{3,t}=\mathbf{r}_{1,t}\circ\mathbf{r}_{2,t}\circ\mathbf{r}_{3,h}$ |
-
-**TripleRE**：
-- 关系表示为**3 部分**（头映射 + 平移 + 尾映射）：
-$$
-E(h,r,t)=\left\lVert
-\mathbf h\circ\mathbf r_h-\mathbf t\circ\mathbf r_t+\mathbf r_m
-\right\rVert
-$$
-
-**TranS**：
-- TripleRE 的扩展，**2 次映射 + 3 次平移**：
-$$
-E(h,r,t)=\left\lVert
-\mathbf h\circ\mathbf t_h-\mathbf t\circ\mathbf h_t
-+\mathbf r_h\circ\mathbf h+\mathbf r+\mathbf r_t\circ\mathbf t
-\right\rVert
-$$
-
-三式都用残差向量的范数作为标量距离：距离越小，三元组越可信。
-
-### 5.4 旋转操作
-
-**RotatE**（**复数旋转**）：
-$$
-E(h, r, t) = \|\mathbf{h} \circ \mathbf{r} - \mathbf{t}\|
-$$
-- $\mathbf{r}$ 是模长 1 的复数（纯旋转）
-- **4 种关系模式都能建模**
-- 缺点：复数空间一个平面上的旋转，**可能导致奇异性**
-
-**QuatE**（**四元数旋转**）：
-- 实体/关系嵌入**四元数空间**
-- 通过**哈密顿乘法**实现在**两个平面**上的旋转（更稳定）
-- 打分函数：
-$$
-E(h,r,t)=\left\langle
-\mathbf h\otimes\frac{\mathbf r}{\lVert\mathbf r\rVert},
-\mathbf t
-\right\rangle
-$$
-
-**DualE**（**对偶四元数 = 旋转 + 平移**）：
-- 实体/关系嵌入**对偶四元数空间**
-- 对偶四元数同时表示**旋转和平移**
-- 关系使用单位对偶四元数：实部归一化，实部与对偶部正交，即 $\lVert\mathbf W_{r,\mathrm{real}}\rVert=1$、$\langle\mathbf W_{r,\mathrm{real}},\mathbf W_{r,\mathrm{dual}}\rangle=0$
-- 打分函数：
-$$
-E(h,r,t)=\left\langle\mathbf Q_h\otimes\mathbf W_r,\mathbf Q_t\right\rangle
-$$
-
----
-
-## 6. 建模层次关系
-
-### 6.1 2 类方法
-
-| 方法 | 代表模型 | 核心思想 |
-|---|---|---|
-| **双曲空间** | Poincaré | 双曲空间 = 连续树形空间 |
-| **极坐标系** | HAKE | 模长建模层次，相角建模语义 |
-
-### 6.2 Poincaré 模型
-
-- 庞加莱球（特殊的几何空间）
-- **距球心近 = 高层抽象概念**，**距球心远 = 低层具体实体**
-- 打分函数：
-$$
-E(h, t) = \text{arcosh}\left(1 + 2 \frac{\|\mathbf{h} - \mathbf{t}\|^2}{(1-\|\mathbf{h}\|^2)(1-\|\mathbf{t}\|^2)}\right)
-$$
-- **只关注"上位"层次关系**（如 WordNet）
-
-### 6.3 HAKE 极坐标
-
-- 二维极坐标 $(\rho, \phi)$ 表示一个点
-- **模长 $\rho$** → 层次关系（同一层 = 相同模长）
-- **相角 $\phi$** → 语义（同一类 = 相近相角）
-
-![HAKE 用模长表达层级、用相角表达同层语义](/images/knowledge-graph/hake-polar-space.png)
+前面的浅层 KGE 每次只取 $(h, t)$ 两个独立向量算分，未显式编码局部多跳邻域拓扑。**R-GCN（Relational GCN，ESWC 2018）** 设计了按关系类型分组的消息传递公式：
 
 $$
-E(h,r,t)=d_{r,m}(h_m,t_m)+\lambda d_{r,p}(h_p,t_p)
+\mathbf{h}_i^{(l+1)} = \sigma \left( \sum_{r \in \mathcal{R}} \sum_{j \in \mathcal{N}_i^r} \frac{1}{c_{i, r}} \mathbf{W}_r^{(l)} \mathbf{h}_j^{(l)} + \mathbf{W}_0^{(l)} \mathbf{h}_i^{(l)} \right)
 $$
 
-$$
-d_{r,m}=\lVert h_m\circ r_m-t_m\rVert_2,\qquad
-d_{r,p}=\left\lVert\sin\frac{h_p+r_p-t_p}{2}\right\rVert_1
-$$
+其中 $\mathcal{N}_i^r$ 为节点 $i$ 在关系 $r$ 下的邻居集，$c_{i, r} = \lvert \mathcal{N}_i^r \rvert$ 为度数归一化常数；为避免上千种关系各自维护满矩阵 $\mathbf{W}_r^{(l)}$ 导致参数爆炸与低频关系过拟合，R-GCN 引入**基分解（Basis Decomposition）** $\mathbf{W}_r^{(l)} = \sum_{b=1}^B a_{rb}^{(l)} \mathbf{V}_b^{(l)}$ 共享基底矩阵。
 
----
+**CompGCN（ICLR 2020）** 更进一步，直接将邻居实体向量 $\mathbf{h}_j$ 与关系嵌入向量 $\mathbf{z}_r$ 通过组合算子 $\phi(\mathbf{h}_j, \mathbf{z}_r)$（如平移减法 $\mathbf{h}_j - \mathbf{z}_r$、乘法 $\mathbf{h}_j \circ \mathbf{z}_r$ 或循环相关）联合进消息传递，并按层同步更新关系表征：
 
-## 7. 模型对比表
-
-| 模型 | 空间 | 打分函数核心 | 主要建模 |
-|---|---|---|---|
-| TransE | 实数 | $\|\mathbf{h} + \mathbf{r} - \mathbf{t}\|$ | 1-1、反对称、组合 |
-| TransH | 实数 | 投影到关系超平面 | 1-N |
-| TransR | 实数 | 投影到关系空间 | 复杂映射 |
-| STransE | 实数 | 头尾分别投影 | 复杂映射 |
-| TransD | 实数 | 自适应稀疏投影 | 复杂映射 |
-| TransF | 实数 | 放松方向约束 | 简单关系 |
-| TransA | 实数 | 加权马氏距离 | 复杂映射 |
-| KG2E | 高斯 | 不确定性相似度 | 不确定性 |
-| ManifoldE | 流形 | 球体内距离 | 1-N |
-| TorusE | 李群环 | 李群平移 | 1-N |
-| ComplEx | 复数 | 带共轭的三线性积 | 对称+反对称 |
-| HolE | 实数 | 循环相关 | 对称+反对称 |
-| SimplE | 实数 | 双嵌入+逆关系 | 对称+反对称 |
-| PairRE | 实数 | 成对关系向量 | **4 种模式 + 复杂映射** |
-| TripleRE | 实数 | 头映射+平移+尾映射 | 4 种模式 |
-| TranS | 实数 | 2 次映射+3 次平移 | 4 种模式 |
-| RotatE | 复数 | $\mathbf{h} \circ \mathbf{r} = \mathbf{t}$ | **4 种模式** |
-| QuatE | 四元数 | 哈密顿乘法（两平面） | 4 种模式 + 更稳定 |
-| DualE | 对偶四元数 | 旋转+平移 | 4 种模式 |
-| HAKE | 极坐标 | 模长+相角 | **层次关系** |
-| Poincaré | 双曲 | 庞加莱距离 | **层次关系** |
-
----
-
-## 8. 静态知识图谱推理：规则、路径与大模型
-
-课件从这里开始不再只讨论“换一种嵌入空间”，而是比较三条完整推理路线。
-
-### 8.1 规则推理四个层次
-
-| 层次 | 代表方法 | 课件中的关键点 |
-|---|---|---|
-| 归纳逻辑编程 | AMIE+ / ScaLeKB / Evoda | 优化规则搜索；用清理、分区提升规模；把 Horn 扩展到更一般的 Datalog |
-| 神经规则学习 | NeuralLP / DRUM / RLvLR / RNNLogic / RARL / Ruleformer | 端到端学习规则、用嵌入剪枝、RNN 或 Transformer 生成规则序列 |
-| 规则增强 KGE | KALE / RUGE / RulE / RPJE | 实例化规则并赋软真值，或联合表示实体、关系、规则 |
-| 规则与 KGE 迭代 | IterE / UniKER / EngineKG | 新规则补图，更新后的图再训练表示；两种学习形成闭环 |
-
-这条路线的优点是规则可读、可验证；难点是搜索空间和规则噪声。神经方法提升可扩展性，但也可能让规则的符号含义变弱。
-
-### 8.2 随机游走：把路径变成特征
-
-PRA 从头实体出发进行受约束、带权的随机游走，把不同关系路径到达候选实体的概率作为特征，再训练分类器预测关系。SFE 在此基础上抽取局部子图特征。课件还列出：
-
-- PathCon：将路径和实体对邻接关系构成的上下文一起预测；
-- CPRA：聚类相关关系，用多任务学习建模路径交互；
-- C-PR：用词嵌入提供全局语义，再做双向选择性游走；
-- A*Net：把启发式 A* 搜索引入动作选择，优先扩展重要实体和关系；
-- 结合网络文本的方法：从文本和 KG 中共同学习句法—语义规则再推理。
-
-随机游走的关键是“枚举路径并转成固定特征”；它不需要训练一个会走图的 Agent，但长路径数量会迅速膨胀。
-
-### 8.3 强化学习：让 Agent 学会走哪条边
-
-强化学习把整张 KG 当环境，把关系边当动作，把当前位置和查询编码成状态。代表方法形成一条清晰演化线：
-
-| 方法 | 解决的问题 |
-|---|---|
-| DeepPath | 首次用强化学习做静态多跳推理，以到达正确尾实体为主要奖励 |
-| MINERVA | 用 LSTM 记忆历史状态和动作序列，再输出动作概率 |
-| DIVA | 用变分推理表示路径和答案的不确定性 |
-| MultiHopKG | 给中间状态软奖励，并用 Action Drop 增加路径多样性 |
-| M-Walk | 用 RNN 记忆路径，并用蒙特卡罗树搜索缓解稀疏奖励 |
-| RARL | 把高质量规则作为动作先验 |
-| AttnPath | 用 LSTM 与图注意力丰富状态，减少原地停滞 |
-| DIVINE | 用生成对抗模仿学习从示例路径学习策略和奖励 |
-
-这里的“可解释”来自最终路径，但路径存在不等于因果解释；还要检查每条边是否真的支撑结论。
-
-### 8.4 LLM 搜图：把“选边”交给语言模型
-
-| 方法 | 最小理解 |
-|---|---|
-| StructGPT | 反复调用结构化数据接口，把返回路径线性化给 LLM，再决定继续还是作答 |
-| KSL | 用提示把检索改写为多跳决策序列，零样本搜索并输出完整路径 |
-| KD-CoT | 把多步推理写成多轮问答，每轮向外部系统检索精确知识 |
-| ToG | 由 LLM 对关系、实体分支做集束搜索，逐步保留最有价值路径 |
-| KnowledgeNavigator | 从问题约束出发选择证据，再整理成提示增强生成 |
-| CoT 直接评价 | 同时评价最终答案和中间推理步骤，而不只看答案对错 |
-| KG-Agent | 迭代选择工具查询 KG，并用指令数据微调 Agent 能力 |
-| AgentTuning | 混合领域 Agent 指令和通用指令，提高多步工具使用能力 |
-
-LLM 可以借助参数知识缓解冷启动，但也可能补出图中没有的边。安全边界是：**语言模型负责规划和筛选，图查询负责提供证据，最终答案要能回溯到真实路径。**
-
-## 9. 动态图第一类：增量式知识表示学习
-
-静态模型默认训练集不变；真实 KG 会新增、删除实体和事实。增量学习目标是在保留旧知识的同时，只更新受变化影响的部分，而不是每次全量重训。
-
-| 路线 | 模型 | 课件中的核心设计 |
-|---|---|---|
-| 多嵌入空间 | PuTransE | 每次更新建立新空间，组合多个空间的三元组分数 |
-| 锚点定位 | ABIE | 用 k-shell 找关键锚点，新知识只在锚点确定的空间中训练 |
-| 持续学习 | CKGE | 分层学习新三元组，并用增量蒸馏保留旧知识 |
-| 持续学习 | LKGE | 掩码自编码更新表示，再用迁移机制注入新实体和关系 |
-| 自适应更新 | AIR | 估计三元组重要性，只更新最受变化影响的知识并传播嵌入 |
-| 删除感知 | TIE | 用已删除三元组作负样本，只用新增三元组微调 |
-| 空间变换 | RotatH / MMRotatH | 在超平面旋转更新；后者还能处理新实体的未见模态 |
-| 局部子图 | DKGE / Navi | 将更新影响限制在上下文或局部邻域 |
-| 在线局部更新 | UOKE / KGCR | 用 R-GCN、正则化、高阶路径等平衡新旧知识 |
-
-选择标准很直白：更新很频繁就优先局部或在线方法；若最担心灾难性遗忘，就关注蒸馏、迁移和新旧平衡机制。
-
-## 10. 动态图第二类：时序知识图谱推理
-
-时序 KG 把三元组扩展为事件四元组 $(h,r,t,\tau)$。课件将方法分为五组。
-
-### 10.1 时间嵌入表示
-
-| 方法 | 时间怎样进入模型 |
-|---|---|
-| TA-TransE | 把时间与谓词组合为序列，用 LSTM 编码时间化关系 |
-| HyTE | 把实体和关系投影到时间特定的超平面 |
-| TERO | 把时间从超平面投影改成复数旋转 |
-| TARGAT | 图注意力学习时间感知邻域，再用 Temporal Transformer 编码事件 |
-| LCGE | 融合时间嵌入，并以自动挖掘的时序规则正则化关系表示 |
-
-### 10.2 事件演化学习
-
-| 方法 | 怎样利用历史 |
-|---|---|
-| Know-Evolve | 从历史事件演化建立因果关联，预测未来事件 |
-| RE-Net | GCN 编码每个时刻的子图，GRU 编码历史子图序列 |
-| EvolveRGCN | 不直接编码子图序列，而让每个时刻的 GCN 权重随时间演化 |
-| CyGNet | 用时间感知复制机制识别并复用重复事件 |
-| CluSTeR | 先用 MDP 搜索一、二跳历史证据，再做时序推理 |
-
-### 10.3 时序规则学习
-
-StreamLearner 给静态规则加入“体先于头”的时间属性；TLogic 用时序随机游走保证规则体时间有序；TILP 搜索含时间区间的规则并过滤；TEILP 进一步使用可微随机游走并为规则关联条件概率密度；NeuSTIP 以神经—符号机制联合规则语言、时间一致性和置信度。
-
-### 10.4 时序多步路径
-
-- xERTE：用时间约束的图注意力扩展和剪枝可解释子图；
-- TPath：把时间写进强化学习的状态、动作和奖励；
-- T-GAP：GNN 编码查询上下文，按时间顺序传播实体注意力；
-- RTTI：用时间戳中值与表示变化编码时间区间，再进行强化学习搜索。
-
-### 10.5 大模型路线
-
-| 方法 | 做法 |
-|---|---|
-| PPT | 把时序补全变成带时间间隔提示的掩码预测 |
-| ECOLA | 联合事件四元组与描述文本，设计词语、实体、谓词三类掩码任务 |
-| GPT-NeoX 路线 | 检索最近历史事件作上下文，把输出解码为实体分布 |
-| CSProm-KG | 用事件、实体和关系生成 soft prompt，连接冻结语言模型与 KGE |
-| zrLLM | GPT-3.5 生成关系描述，T5 编码后对齐到时序 KGE 空间 |
-
-## 11. 多模态知识图谱推理
-
-多模态并不是简单把图像向量拼到实体后面。课件依次比较文本增强、模态融合、集成、负采样和预训练模型。
-
-### 11.1 多模态嵌入
-
-| 路线 | 模型 | 核心做法 |
-|---|---|---|
-| 文本描述 | DKRL / TEKE / KG-BERT / SimKGC | CBOW/CNN、实体链接上下文、BERT 分类、对比学习文本编码 |
-| 图像融合 | IKRL / TransAE / RSME | 把图像对齐到实体空间；RSME 用遗忘门丢弃噪声图像 |
-| 深层融合 | HRGAT / MKBE / NativE / MMKGR | 超节点图注意力、把模态当额外三元组、自适应融合、门控注意力多跳推理 |
-| 模态集成 | MoSE / IMF | 各模态独立建模，推理时调权或联合三元组分数 |
-| 负采样 | MANS / MMRNS | 用视觉信息做细粒度负采样，或用跨模态注意力和对比损失估计采样分布 |
-
-### 11.2 微调预训练模型
-
-- MKGformer / VISTA：用 ViT 与 BERT 的高层构建多级融合编码器，以掩码预测完成推理；
-- SGMPT：增加图结构编码器和双策略融合；
-- MMKRL：把多模态和结构知识重构到统一空间并做对齐；
-- MoMoK：关系引导的模态专家混合，联合各模态预测。
-
-多模态方法的核心风险是**模态缺失、模态质量不均和错误对齐**；模型复杂并不自动意味着图像一定有用。
-
-## 12. 低资源推理：少样本与零样本
-
-课件采用 N-way K-shot 设定：每个关系只有 K 个支持三元组，并且训练、验证、测试关系互不重叠。Wikidata 的长尾统计说明约 10% 的关系不超过 10 个事实，因此这不是边缘场景。
-
-### 12.1 度量学习
-
-| 方法 | 怎样匹配支持集与查询集 |
-|---|---|
-| GMatching | 编码实体邻居子图，再比较支持实体对和查询实体对 |
-| FSRL | 关系感知邻居编码器 + 循环自编码器聚合多个支持样本 |
-| FAAN | Transformer 编码实体对，自适应选择最相关的支持样本 |
-| TransAM | 全局—局部注意力同时建模三元组内和三元组间交互 |
-| HMNet | 实体感知与关系感知两个匹配网络联合打分 |
-| MetaP | CNN 学关系模式，并平衡正负支持样本的模式相似度 |
-
-### 12.2 元学习
-
-MetaR 从支持实体对得到关系元，再用梯度元快速适应；GANA 用门控图注意力和 BiLSTM 表示支持集，并把 MAML 引入 TransH；SMetaR 用线性映射简化 GANA；Meta-iKG 在长尾关系子图上用 MAML 学 GNN 初始参数；HiRe 从实体、关系上下文、三元组三个层次表示关系元。
-
-### 12.3 文本、本体与路径补信号
-
-| 外部信息 | 方法 | 作用 |
-|---|---|---|
-| 文本 | TCVAE / ZSGAN / HAPZSL | 生成额外三元组、由描述生成未见关系表示、注意力原型匹配 |
-| 本体 | OntoZSL / DOZSL / DMoG | 用概念层次、属性解耦、本体图与文本图表示未见关系 |
-| 路径 | P-INT / EPIRL | 注意力比较支持与查询路径，或用强化学习构造推理子图再匹配 |
-
-少样本仍看过目标关系的少量例子；零样本则必须依靠描述、本体或可迁移结构生成未见关系表示，两者不要混为一谈。
-
-## 13. 归纳式知识图谱推理
-
-归纳推理的测试图里会出现训练时没见过的实体，甚至是另一张目标图。模型要学习可迁移的结构模式，而不能给每个实体背一个固定向量。
-
-| 路线 | 模型 | 可迁移的东西 |
-|---|---|---|
-| 图搜索 | CBGNN | 循环空间中的规则表示 |
-| 虚拟邻居 | VN | 用对称路径规则补未见实体邻域，并与 KGE 迭代 |
-| 路径 + 编码 | ARGCN / ELPE | GCN 或 Graph Transformer 编码未见实体，RL 搜路径作解释 |
-| 子图与路径 | NBFNet | 用 INDICATOR、MESSAGE、AGGREGATE 三个算子统一路径与 GNN |
-| 局部子图 | GraIL | 根据实体对周围子图预测关系，学习与实体身份无关的语义 |
-| 上下文与路径 | PathCon / SNRI / REPORT | 关系消息传递，或分别用 GNN、GRU、Transformer 编码子图与路径 |
-| 对比学习 | LogCo / RPC-IR | 用正负关系路径构造更充分的自监督信号 |
-| 全局—局部聚合 | CG-AGG | HGNN 全局聚合器 + GNN 局部聚合器 |
-| 邻居加权 | SAGNN / LAN | 按拓扑频率或逻辑注意力给未见实体邻居赋权 |
-
-区分三个容易混淆的概念：
-
-- **增量式**：同一张图在更新，重点是快速更新与不遗忘；
-- **时序式**：事实带时间，重点是事件演化和时间约束；
-- **归纳式**：测试时出现未见实体或新图，重点是可迁移结构。
-
-## 14. 用问题类型选择方法
-
-```text
-静态、实体都见过
-├── 要规则解释 → 规则学习 / 规则增强 KGE
-├── 要多跳证据 → PRA / RL 路径 / LLM 搜图
-└── 只要高效补全 → KGE
-
-图在变化
-├── 只关心新增删除 → 增量式 KGE
-└── 事实本身带时间 → 时序推理
-
-信息不只结构
-├── 有描述或图像 → 多模态推理
-└── 关系样本极少 → 少样本 / 零样本
-
-测试出现未见实体或目标图
-└── 归纳式推理
+```python
+# CompGCN 单层基于平移组合算子 φ(e, r) = e - r 的消息聚合核心逻辑
+def compgcn_step(x, edge_index, edge_type, rel_emb, W_dir, W_self, W_rel):
+    src, dst = edge_index                                  # 有向边起点与终点索引 (E,)
+    msg = (x[src] - rel_emb[edge_type]) @ W_dir.T          # 实体与关系组合变换 φ(h_j, z_r)
+    agg = torch.zeros_like(x).index_add_(0, dst, msg)      # 汇聚到目标节点 i
+    deg = torch.bincount(dst, minlength=x.size(0)).clamp(min=1).unsqueeze(1)
+    x_next = torch.relu(agg / deg + x @ W_self.T)          # 归一化邻居消息 + 自环保留
+    rel_next = rel_emb @ W_rel.T                           # 同步更新关系嵌入向量
+    return x_next, rel_next
 ```
 
-这棵树比背几十个缩写更重要：先判定任务假设，再看模型怎样利用信息，最后才记代表模型。
+### 4.2 动态时序、低资源与归纳式（Inductive）知识图谱推理
+
+1. **动态增量式 KGE**：针对图谱实体与边动态增删的场景，局部更新受影响子图嵌入以避免全量重训；
+2. **时序知识图谱推理（Temporal KGR）**：在四元组 $(h, r, t, \tau)$ 上建模时间动态，包括融入时间嵌入的插值补全与学习历史事件演化的未来事件外推预测；
+3. **低资源少样本关系推理**：利用度量学习或元学习（如 **MetaR**）在仅有几个支持样本的新关系上快速泛化；
+4. **归纳式知识图谱推理（Inductive KGR vs 直推式 Transductive）**：传统 TransE/RotatE 属于**直推式**（测试实体必须在训练集中出现过）；而在**归纳式推理**中，测试图包含训练阶段从未见过的全新实体（仅共享关系类型），代表方法 **GraIL** 通过提取目标节点对周围的局部封闭子图拓扑结构与最短距离位置编码，不依赖实体 ID 查表即可实现跨图零样本推理。
 
 ---
 
-## 15. 本讲小结
+**思考与小练 1（TransH 正交投影手算）**：设在三维空间 $\mathbb{R}^3$ 中，关系 $r$ 的超平面**单位法向量**为 $\mathbf{w}_r = [\frac{3}{5},\ \frac{4}{5},\ 0]^\top$（满足 $\lVert \mathbf{w}_r \rVert_2 = 1$），超平面内平移向量为 $\mathbf{d}_r = [-\frac{4}{5},\ \frac{3}{5},\ 1]^\top$。已知头实体 $\mathbf{h} = [5,\ 0,\ 2]^\top$，尾实体 $\mathbf{t} = [\frac{12}{5},\ -\frac{9}{5},\ 3]^\top$。请按 TransH 投影公式一步步算出 $\mathbf{h}_\perp$、$\mathbf{t}_\perp$ 以及平方距离能量 $E(h, r, t) = \lVert \mathbf{h}_\perp + \mathbf{d}_r - \mathbf{t}_\perp \rVert_2^2$。
 
-```text
-复杂场景下的知识表示学习与推理
-├── 复杂映射：关系感知投影 / 高斯、流形、李群空间
-├── 关系模式：复数三线性 / 成对映射 / 旋转
-├── 层次关系：Poincaré / HAKE
-├── 静态推理：规则 / 随机游走 / 强化学习 / LLM 搜图
-├── 动态推理：增量更新 / 时序事件
-├── 额外模态：文本 / 图像
-├── 低资源：少样本 / 零样本
-└── 归纳式：迁移到未见实体或目标图
-```
+<details class="exam-answer">
+<summary>先自己试一下，再展开看推导与解答</summary>
+
+**思路切入**：先算内积标量 $\mathbf{w}_r^\top \mathbf{h}$ 和 $\mathbf{w}_r^\top \mathbf{t}$，分别从原向量减去 $(\mathbf{w}_r^\top \mathbf{e})\mathbf{w}_r$ 得到超平面投影，再求平移残差模长平方。
+
+**完整解答**：
+
+1. **计算头实体投影 $\mathbf{h}_\perp$**：
+   $\mathbf{w}_r^\top \mathbf{h} = \frac{3}{5} \times 5 + \frac{4}{5} \times 0 + 0 = 3$，故：
+
+   $$
+   \mathbf{h}_\perp = \begin{bmatrix} 5 \\ 0 \\ 2 \end{bmatrix} - 3 \begin{bmatrix} 3/5 \\ 4/5 \\ 0 \end{bmatrix} = \begin{bmatrix} 16/5 \\ -12/5 \\ 2 \end{bmatrix}
+   $$
+
+2. **计算尾实体投影 $\mathbf{t}_\perp$**：
+   $\mathbf{w}_r^\top \mathbf{t} = \frac{3}{5} \times \frac{12}{5} + \frac{4}{5} \times \left(-\frac{9}{5}\right) + 0 = \frac{36 - 36}{25} = 0$（说明 $\mathbf{t}$ 已经恰好躺在该超平面上），故 $\mathbf{t}_\perp = [\frac{12}{5},\ -\frac{9}{5},\ 3]^\top$。
+3. **计算平移残差与能量**：
+
+   $$
+   \mathbf{h}_\perp + \mathbf{d}_r = \begin{bmatrix} 16/5 - 4/5 \\ -12/5 + 3/5 \\ 2 + 1 \end{bmatrix} = \begin{bmatrix} 12/5 \\ -9/5 \\ 3 \end{bmatrix} = \mathbf{t}_\perp \implies E(h, r, t) = \lVert \mathbf{0} \rVert_2^2 = \mathbf{0}
+   $$
+
+**易错提醒**：使用 $\mathbf{h}_\perp = \mathbf{h} - (\mathbf{w}_r^\top \mathbf{h})\mathbf{w}_r$ 前必须确认 $\lVert \mathbf{w}_r \rVert_2 = 1$；若给定非单位法向量 $\mathbf{n}_r$，需除以 $\lVert \mathbf{n}_r \rVert_2^2$。
+
+</details>
+
+**思考与小练 2（RotatE 相位角手算与关系模式推导）**：在 1 维复平面 $\mathbb{C}^1$ 上的 RotatE 模型中，设头实体 `张三` 表示为复数 $h = 2 e^{\mathrm{i} \frac{\pi}{6}} = \sqrt{3} + \mathrm{i}$。
+
+1. 已知关系 $r_1 = \texttt{同桌}$ 是**对称关系**（且两人不是同一人，即 $t \neq h$），请问 $r_1$ 的旋转角 $\theta_{r_1}$ 应取多少弧度？此时同桌 `李四` 的复数向量 $t = h \cdot r_1$ 等于多少？
+2. 已知关系 $r_2 = \texttt{母亲}$（相位角 $\theta_{r_2} = \frac{\pi}{3}$），关系 $r_3 = \texttt{兄弟}$（相位角 $\theta_{r_3} = \frac{\pi}{2}$），且存在复合规则 `舅舅(X, Z) ← 母亲(X, Y) ∧ 兄弟(Y, Z)`。请问复合关系 $r_4 = \texttt{舅舅}$ 的旋转角 $\theta_{r_4}$ 是多少？它是对称关系还是反对称关系？
+
+<details class="exam-answer">
+<summary>先自己试一下，再展开看推导与解答</summary>
+
+**思路切入**：对称且头尾不重合对应半周旋转 $\theta = \pi$（乘以 $e^{\mathrm{i}\pi} = -1$）；复合关系直接将两段旋转相位角相加。
+
+**完整解答**：
+
+1. **对称关系相位与尾实体计算**：
+   对称要求 $e^{\mathrm{i} 2\theta_{r_1}} = 1 \implies \theta_{r_1} \in \{0, \pi\}$；因 $t \neq h$ 排除 $\theta = 0$，故必取 **$\theta_{r_1} = \pi$**（$r_1 = -1$），`李四` 的复数表示为 $t = (\sqrt{3} + \mathrm{i})(-1) = -\sqrt{3} - \mathrm{i}$。
+2. **复合关系 `舅舅` 的相位角与反对称性**：
+   $\theta_{r_4} = \theta_{r_2} + \theta_{r_3} = \frac{\pi}{3} + \frac{\pi}{2} = \mathbf{\frac{5\pi}{6}}$。因 $\frac{5\pi}{6} \notin \{0, \pi\}$，故 `舅舅` 表现为严格的**反对称关系**。
+
+**易错提醒**：牢记 RotatE 四种模式的相位口诀——转 $0/\pi$ 对称，非 $0/\pi$ 反对称，取负角 $-\theta$ 互逆，角度相加复合。
+
+</details>
+
+**思考与小练 3（TransR vs TransD 参数量定量对比）**：设一个知识图谱包含 $\lvert E \rvert = 100{,}000$ 个实体、$\lvert R \rvert = 2{,}000$ 种关系，设实体嵌入维度 $d = 200$，关系嵌入维度 $k = 200$。请分别计算 **TransR** 与 **TransD** 的总可训练参数量，对比两者的显存开销。
+
+<details class="exam-answer">
+<summary>先自己试一下，再展开看推导与解答</summary>
+
+**思路切入**：TransR 给每个关系额外配一张 $k \times d$ 矩阵；TransD 给每个实体和每个关系各配 2 个向量（语义向量 + 投影向量），无矩阵参数。
+
+**完整解答**：
+
+1. **TransR 总参数量**：
+   $\lvert E \rvert d + \lvert R \rvert k + \lvert R \rvert (kd) = 100{,}000 \times 200 + 2{,}000 \times 200 + 2{,}000 \times 40{,}000 = 20.0\text{M} + 0.4\text{M} + 80.0\text{M} = \mathbf{100.4\text{M}}$。
+2. **TransD 总参数量**：
+   $2\lvert E \rvert d + 2\lvert R \rvert k = 2 \times 20.0\text{M} + 2 \times 0.4\text{M} = \mathbf{40.8\text{M}}$。
+   TransD 将关系侧参数从 $80.4\text{M}$ 降至 $0.8\text{M}$（缩减为原来的 $1/100$），同时支持头尾异构动态投影。
+
+**易错提醒**：默写 TransD 动态投影矩阵公式 $\mathbf{M}_{rh} = \mathbf{r}_p \mathbf{h}_p^\top + \mathbf{I}$ 时不要漏掉单位阵 $+\mathbf{I}$。
+
+</details>
+
+**思考与小练 4（空间几何与归纳式选型）**：针对下面三个建模需求，请各挑出最契合的一个模型并说明理由：
+
+1. 将 50 万个呈严格树状分叉的生物分类学上下位概念低失真嵌入 10 维空间；
+2. 既要在一个图谱里区分纵向概念层级深度，又要建模同层实体间的对称与逆关系；
+3. 在总行图谱训好反洗钱关系预测模型后，零重训直接推理一家全新收购子行的图谱（子行客户节点全部为未见新实体，关系集合相同）。
+
+<details class="exam-answer">
+<summary>先自己试一下，再展开看推导与解答</summary>
+
+**思路切入**：纯上位分类树对应双曲庞加莱球；层级深度 + 同层旋转对应极坐标；全新未见实体跨图零重训对应归纳式子图推理。
+
+**完整解答**：
+
+1. 选 **Poincaré（双曲庞加莱球模型）**：负曲率双曲球体积随半径呈指数增长，契合树状层级结构，球心放高层概念、边缘放底层实例。
+2. 选 **HAKE（极坐标系模型）**：用模长 $\rho$ 区分纵向概念层级深度，用相角 $\phi$ 建模同层横向语义与对称/逆关系。
+3. 选 **归纳式知识图谱推理方法（如基于封闭子图拓扑的 GraIL 或符号规则 AMIE）**：子行实体为未见新节点（Inductive 场景），直推式查表嵌入无对应向量可用，需依赖与实体 ID 无关的局部子图拓扑与共享关系语义推理。
+
+**易错提醒**：区分 Poincaré 与 HAKE 的抓手在于 **Poincaré 仅聚焦上位层次关系**，而 **HAKE 同时兼顾层次结构与同层多关系模式**。
+
+</details>

@@ -1,619 +1,391 @@
 ---
 title: "第二讲 · 知识表示：从符号、本体到语义网"
-description: "串联逻辑、语义网络、本体、RDF、RDFS、OWL、SPARQL、JSON-LD、属性图与分布式表示"
+description: "从经典符号表示法的瓶颈推演描述逻辑 ALC、本体五元组、RDF/RDFS/OWL 语义网技术栈与工业界属性图模型，拆解两套图模型的底层取舍"
 date: 2026-06-25
-updated: 2026-08-23
-tags: ["数学"]
+updated: 2026-12-03
+tags: ["AI"]
 ---
 
-<!-- markdownlint-disable MD024 MD031 MD032 MD036 MD040 -->
+第一讲我们确立了目标：要把世界万物和规律装进机器，支撑多跳关联检索与自动推理。但计算机底层只认识二进制比特和内存结构，它既听不懂人类的散文，也不会自己领悟词语背后的潜台词。**知识表示（Knowledge Representation, KR）**要干的活，就是设计一套**符号化（Symbolization）与形式化（Formalization）**的编码规则，把人类知识翻译成机器既能无歧义存储、又能按确定算法推导新结论的数据结构。
 
-> 对应 PPT：第2讲
-> 后续的抽取、融合和推理都依赖"知识怎么写"，我在这一讲梳理几种主要表示方法及其关系。
-
----
-
-## 1. 知识表示概述
-
-> **知识表示** = 知识的符号化和形式化过程，是用机器表示知识的可行性、有效性方法。
-> 把人类知识编码成计算机能存储、能处理、能推理的符号集合。
-
-### 发展脉络
-
-| 时间 | 流派 | 关键贡献 |
-|---|---|---|
-| 1934 | 产生式（Post） | 因果规则 |
-| 1960 年前 | 一阶谓词逻辑 | 形式化推理 |
-| 1966 | 语义网络（Quillian） | 联想记忆模型 |
-| 1970s | 框架（Minsky） | 结构化对象 |
-| 1980s | 描述逻辑 | 本体推理 |
-| 1998 | RDF（W3C） | 语义网数据模型 |
-| 2004 | OWL | 本体语言 |
-| 2000s+ | 属性图 | 工业图数据库 |
-| 2013+ | 表示学习（TransE） | 向量化 |
+这一讲概念密度极大——从一阶谓词逻辑、语义网络、产生式、框架，一路讲到描述逻辑、本体、RDF/RDFS/OWL 和属性图。如果把它们当成十几个孤立名词硬背，不出三天就会混成一团浆糊。最省力的读法是盯住一条贯穿始终的核心矛盾：**表达能力（能写出多复杂的知识）与计算可判定性/工程效率（机器能不能在有限时间内推出来）之间的拉锯战**。每一代新表示法的诞生，都是为了修补上一代方法踩中的大坑。
 
 ---
 
-## 2. 一阶谓词逻辑（FOPL）
+## 一、早期四大符号表示流派：每一次演进都在补什么坑
 
-### 三元素
+### 1.1 一阶谓词逻辑（FOPL）：足够严密，但组织松散且不可判定
 
-- **个体词**：具体/抽象个体或变量（姚明、上海、x、y、z）
-- **谓词**：刻画个体性质/关系（"是学生"、"出生于"、"大于"）
-- **量词**：全称量词 ∀（任意）+ 存在量词 ∃（存在）
+1930 年代成熟的一阶谓词逻辑（First-Order Predicate Logic）是数理逻辑的皇冠，由**个体词**（常量如 `姚明`、`上海`，或变量 $x, y$）、**谓词**（一元谓词刻画性质如 $\text{BasketballPlayer}(x)$，多元谓词刻画关系如 $\text{BornIn}(x, y)$）以及**量词与逻辑联结词**（$\forall, \exists, \neg, \land, \lor, \rightarrow$）构成。
 
-### 表示举例
+比如“所有出生于上海的人都是中国人”，用 FOPL 可以滴水不漏地写成：
 
+$$
+\forall x \, \big(\text{Person}(x) \land \text{BornIn}(x, \text{Shanghai}) \rightarrow \text{Chinese}(x)\big)
+$$
+
+FOPL 的优势是**形式极其严密、演绎推理绝对保真、表达能力极强**。但一旦拿它去建百万级规模的知识库，三个致命短板立刻显现：
+
+1. **知识组织扁平零散**：所有公式平铺在一个大池子里，关于“姚明”的几十条性质散落在不同谓词公式中，缺乏以对象为中心的聚合结构；
+2. **无法原生表达不确定性与默认例外**：逻辑真值非黑即白（True / False），很难直接刻画“85% 概率成立”或“鸟通常会飞，但鸵鸟例外”；
+3. **计算复杂度灾难（半可判定性）**：无限制的量词嵌套会导致归结推理陷入组合爆炸，当一个命题不成立时，通用一阶逻辑推理机甚至可能永远停不下来。
+
+### 1.2 语义网络（Semantic Network）：直观好懂，但语义含糊会推错
+
+为了解决 FOPL 组织松散的问题，1966 年心理学家 Quillian 模仿人类联想记忆提出了**语义网络**：直接用有向图里的节点表示概念或对象，用带标签的边（`is-a`、`part-of`、`has`、`can`）把相关知识聚拢在节点周围。
+
+可读性瞬间拉满了，但它紧接着栽在了**缺乏严格形式化语义**上。看一个课堂经典翻车反例：
+
+```text
+鸵鸟 ──is-a──> 鸟 ──can──> 飞
+姚明 ──is-a──> 鸟类摄影爱好者（假设）
 ```
-出生于(姚明, 上海)            — 二元谓词
-身高(姚明, 2.26)              — 属性谓词
-出生于(x, 中国) → 中国人(x)    — 课堂式推断规则示意，不是等价定义
+
+在早期的语义网络里，同一条 `is-a` 边有时表示“子类包含”（$\text{Ostrich} \subseteq \text{Bird}$），有时表示“个体属于类”（$x \in C$），而且边没有规定严格的量词约束。如果推理程序粗暴地沿着 `is-a` 传递所有属性，就会从 `鸵鸟 is-a 鸟` 和 `鸟 can 飞` 推出错误的“鸵鸟会飞”；更糟的是，它无法像逻辑公式那样表达“否定（不是）”、“析取（或者）”和“至多有 1 个配偶”这类精确约束。
+
+### 1.3 产生式系统（Production System）：专家系统的引擎与正反向推理
+
+1934 年 Post 提出的产生式规则以 `IF P THEN Q`（前件条件 $\to$ 后件结论/动作）描述因果经验，后来成为 1970 年代医疗专家系统（如 MYCIN）的核心骨架。与 FOPL 相比，产生式天然支持挂载**置信度因子（Certainty Factor）**来处理不确定知识，例如：
+
+```text
+事实四元组：(手机A, 特性, 防水, 0.9)
+不确定规则：IF (x 导演电影 y) ∧ (x 国籍是 英国) THEN (y 语言是 英语) [置信度 0.8]
 ```
 
-> 谓词的**元数** = 连接几个个体。一元 = 性质，多元 = 关系。
+一个完整的产生式系统由**综合数据库**（存放已知事实和中间推导结果）、**规则库**和**推理机**三大部件组成。推理机在运行时有两种经典搜索方向，期末常考二者的适用场景区分：
 
-最后一条只用来说明如何用谓词写推断规则，不是对现实国籍的普遍断言；出生地本身不足以确定国籍。
+- **正向推理（Forward Chaining，数据驱动 / 自底向上）**：从综合数据库里已有的初始事实出发，逐轮扫描规则库，只要某条规则的 `IF` 前件全部被满足就触发（若同时触发多条规则，由推理机按优先级做**冲突消解**），把 `THEN` 后件作为新事实写回综合数据库，直到推出目标或不再产生新事实。适合**已知一批观测症状，求所有可能结论**的场景。
+- **反向推理（Backward Chaining，目标驱动 / 自顶向下）**：先立一个待验证的假设目标（如“动物 A 是猎豹吗？”），去规则库里找后件为“猎豹”的规则，将其前件拆解为子目标（“是哺乳动物吗？是食肉动物吗？有暗斑点吗？”），递归回溯直到所有子目标都在初始事实库里得到核实。适合**目标明确、初始无关事实极多**的验证场景。
 
-### 优缺点
+产生式模块化好、可解释性强，但它依然不擅长表达概念之间的层级继承骨架，而且当规则库膨胀到上万条时，每轮模式匹配与冲突消解的效率会急剧下降。
 
-| 优点 | 缺点 |
-|---|---|
-| 严密性：演绎推理结果正确 | 无法表示不确定性（没有概率） |
-| 自然性：接近自然语言 | 缺乏组织原则，知识库管理困难 |
-| 通用性：通用演算和推理规则 | 组合爆炸，规模一大就慢 |
+### 1.4 框架表示法（Frame）：给知识装上“面向对象模板”与默认改写
 
-> 需要会解释：为什么有了谓词逻辑，还需要语义网络和产生式？谓词逻辑**表达能力强但组织性差**，不适合直接组织大规模知识库。
+1975 年图灵奖得主 Minsky 提出了**框架（Frame）**——如果用程序员熟悉的语言类比，框架几乎就是面向对象编程里 `Class` 与 `Object` 的鼻祖。一个框架由**框架名**、若干**槽（Slot，对应属性名）**以及每个槽下的**侧面（Facet，规定值类型、默认值、取值范围或计算过程）**组成：
+
+```text
+框架名：鸟类
+  上位框架 (AKO): 动物
+  槽 1：翅膀  ── [值: 2只 | 继承规则: 严格继承]
+  槽 2：飞行能力 ── [默认值: 能飞 | 值类型: 布尔]
+
+子框架名：鸵鸟
+  上位框架 (AKO): 鸟类
+  槽 2：飞行能力 ── [值: 不能飞 (覆盖父框架默认值!)]
+```
+
+看到了吗？框架用**默认继承 + 子类局部重写（Override）**优雅地修补了刚才语义网络里“鸵鸟会飞”的漏洞！不过框架自己仍然只是一套启发式数据结构，缺少像数理逻辑那样公认的模型论语义，不同系统对多重继承冲突的解释各行其是。
 
 ---
 
-## 3. 语义网络（Semantic Network）
+## 二、描述逻辑 $\mathcal{ALC}$ 与本体：在表达力与可判定性之间走钢丝
 
-### 起源
+### 2.1 为什么要引入描述逻辑（Description Logic, DL）
 
-- 1966 年 Quillian 研究人类联想记忆提出；
-- 心理学模型 → AI 知识表示方法。
+走到 1980 年代，研究者终于看清了破局方向：一阶谓词逻辑太自由导致不可判定，语义网络和框架有结构却没严格逻辑语义；那我们能不能**把语义网络/框架的层级结构拿过来，赋予它严格的一阶逻辑模型论语义，同时故意砍掉自由函数符号和任意元数谓词，只保留一元谓词（概念）和二元谓词（角色），裁出一个保证在有限步内停机可判定的逻辑子集**？
 
-### 结构
+这就是**描述逻辑（DL）**——现代 Web 本体语言 OWL 的直接数学底座。
 
-- 有向图：节点 = 概念，边 = 概念间语义关系
-- 边类型：is-a、part-of、has、agent、location...
+### 2.2 最基础的完备描述逻辑 $\mathcal{ALC}$：语法与集合论几何含义
 
-### 表示举例
+在描述逻辑家族中，$\mathcal{ALC}$（*Attributive Language with Complements*）是最核心的基准语言。理解它的窍门是：**永远在脑海里画韦恩图（集合论解释 $\mathcal{I} = (\Delta^{\mathcal{I}}, \cdot^{\mathcal{I}})$）**，其中 $\Delta^{\mathcal{I}}$ 是论域中所有个体的全集：
 
-```
-"鸟" ISA 动物；"鸟" HAS 翅膀；"鸟" CAN 飞
-"鸵鸟" ISA 鸟  →  鸵鸟 CAN 飞  ✗ 错的（鸵鸟不会飞）
-```
+- **原子概念（Atomic Concept）** $A$：解释为论域的一个子集 $A^{\mathcal{I}} \subseteq \Delta^{\mathcal{I}}$，比如 $\text{Person}$、$\text{Course}$（对应一阶逻辑的一元谓词 $A(x)$）；
+- **原子角色（Atomic Role）** $R$：解释为个体对的二元关系子集 $R^{\mathcal{I}} \subseteq \Delta^{\mathcal{I}} \times \Delta^{\mathcal{I}}$，比如 $\text{hasChild}$、$\text{teaches}$（对应二元谓词 $R(x, y)$）；
+- **个体名（Individual）** $a, b$：解释为论域中的具体元素 $a^{\mathcal{I}}, b^{\mathcal{I}} \in \Delta^{\mathcal{I}}$。
 
-### 优缺点
+$\mathcal{ALC}$ 允许用 5 个**构造算子**像拼乐高一样把简单概念拼成复杂概念。我们把每个算子的符号、集合论语义和自然语言例子摆在同一张表里拆穿它：
 
-| 优点 | 缺点 |
-|---|---|
-| 联想性：符合人类联想记忆 | 非严格性：无公认公理 |
-| 易用性：直观 | 处理效率低：图结构检索慢 |
-| 结构性：组织复杂语义 | 无法表示量化、复杂逻辑 |
+| 构造名称 | $\mathcal{ALC}$ 记号 | 模型论集合解释 $(\cdot)^{\mathcal{I}}$ | 对应一阶逻辑公式 | 直观例子与极易踩坑点 |
+| --- | --- | --- | --- | --- |
+| **顶概念 / 底概念** | $\top \ / \ \bot$ | 全集 $\Delta^{\mathcal{I}} \ / \ \varnothing$ | $\text{True} \ / \ \text{False}$ | $\top$ 代表万物（OWL 中的 `owl:Thing`），$\bot$ 代表空集 |
+| **概念否定** | $\neg C$ | $\Delta^{\mathcal{I}} \setminus C^{\mathcal{I}}$ | $\neg C(x)$ | $\neg \text{Male}$（非男性个体集合） |
+| **概念合取（交）** | $C \sqcap D$ | $C^{\mathcal{I}} \cap D^{\mathcal{I}}$ | $C(x) \land D(x)$ | $\text{Woman} \sqcap \text{Professor}$（既是女性又是教授的人） |
+| **概念析取（并）** | $C \sqcup D$ | $C^{\mathcal{I}} \cup D^{\mathcal{I}}$ | $C(x) \lor D(x)$ | $\text{Father} \sqcup \text{Mother}$（父亲或母亲） |
+| **存在量词限制** | $\exists R.C$ | $\{x \in \Delta^{\mathcal{I}} \mid \exists y.\, (x, y) \in R^{\mathcal{I}} \land y \in C^{\mathcal{I}}\}$ | $\exists y \,(R(x, y) \land C(y))$ | $\exists \text{hasChild}.\text{Doctor}$：**至少有一个孩子，且那个孩子是医生**的人 |
+| **全称量词限制** | $\forall R.C$ | $\{x \in \Delta^{\mathcal{I}} \mid \forall y.\, (x, y) \in R^{\mathcal{I}} \rightarrow y \in C^{\mathcal{I}}\}$ | $\forall y \,(R(x, y) \rightarrow C(y))$ | $\forall \text{hasChild}.\text{Doctor}$：**只要有孩子，所有孩子都是医生**的人（注意：**压根没有孩子的人也满足该式**，因为蕴含前件为假时整式恒真！） |
 
-> 语义网络可以看作图形式的 FOPL 子集，和一阶谓词逻辑之间较容易转换。
+如果在 $\mathcal{ALC}$ 之上继续加装角色传递性（$\mathcal{S}$）、角色层级（$\mathcal{H}$）、枚举标称（$\mathcal{O}$）、逆角色（$\mathcal{I}$）和合格数量限制如 $\ge 2\,\text{hasChild}.\text{Person}$（$\mathcal{Q}$），就得到了支撑现代 OWL 2 标准的高阶描述逻辑 $\mathcal{SROIQ}(\mathbf{D})$。
 
----
+### 2.3 TBox 与 ABox 知识库及四大标准推理任务
 
-## 4. 产生式系统（Production System）
+一个完整的描述逻辑知识库 $\mathcal{K} = (\mathcal{T}, \mathcal{A})$ 严格切分为两个盒子，恰好与第一讲的知识图谱双层结构一一对应：
 
-### 起源
+1. **TBox（Terminological Box，术语公理集 $\leftrightarrow$ 概念层/模式层）**：规定概念与角色之间的包含（$C \sqsubseteq D$，读作 $C$ 是 $D$ 的子概念，语义为 $C^{\mathcal{I}} \subseteq D^{\mathcal{I}}$）与等价（$C \equiv D$，即 $C \sqsubseteq D$ 且 $D \sqsubseteq C$）。
+2. **ABox（Assertional Box，断言公理集 $\leftrightarrow$ 实例层/数据层）**：记录具体个体的概念归属断言 $C(a)$（个体 $a$ 属于类 $C$）和角色关系断言 $R(a, b)$（个体 $a$ 与 $b$ 具有关系 $R$）。
 
-- 1934 年 E. Post 提出；心理学家认为人脑对知识的存储就是产生式；
-- 用**规则序列**形式描述问题求解的思维模式。
+让我们亲手推演一个微型描述逻辑知识库：
 
-### 两种基本结构
+$$
+\begin{aligned}
+\mathcal{T} &= \{ \text{Mother} \equiv \text{Woman} \sqcap \exists \text{hasChild}.\text{Person},\quad \text{Woman} \sqsubseteq \text{Person},\quad \text{Man} \sqsubseteq \neg \text{Woman} \} \\
+\mathcal{A} &= \{ \text{Woman}(\text{Alice}),\quad \text{hasChild}(\text{Alice}, \text{Bob}),\quad \text{Woman}(\text{Bob}),\quad \text{Man}(\text{Charlie}) \}
+\end{aligned}
+$$
 
-**① 事实（Fact）**
-- 确定性事实 = 三元组 (对象, 属性, 值) 或 (对象1, 关系, 对象2)
-  - 例：`乔布斯的性别 = 男`
-- 不确定性事实 = 四元组 (对象, 属性, 值, **置信度**)
-  - 例：`手机特性是防水的可能性 = 0.9`
+描述逻辑推理机（通常基于 Tableau 表运算算法）在 $\mathcal{K}$ 上自动执行四项核心推理任务：
 
-**② 规则（Rule）**
-- 确定性规则：`P → Q`
-  - `x 是 y 的老师 → y 是 x 的学生`
-  - `x 出生于 z ∧ y 出生于 z → x 和 y 是同乡`
-- 不确定性规则：`P → Q (置信度)`
-  - `x 导演电影 y ∧ x 的国籍是英国 → 电影 y 的语言是英语 (0.8)`
+1. **概念可满足性检测（Satisfiability）**：判断概念 $C$ 在 $\mathcal{T}$ 下能否拥有至少一个实例（即是否存在模型使 $C^{\mathcal{I}} \neq \varnothing$）。例如检测 $C = \text{Man} \sqcap \text{Mother}$，展开定义得 $\text{Man} \sqcap \text{Woman} \sqcap \exists \text{hasChild}.\text{Person}$，结合 $\text{Man} \sqsubseteq \neg \text{Woman}$ 推出 $C^{\mathcal{I}} \subseteq \neg \text{Woman}^{\mathcal{I}} \cap \text{Woman}^{\mathcal{I}} = \varnothing$，故不可满足。
+2. **概念包含检测（Subsumption）**：判断 $C \sqsubseteq D$ 是否恒成立。例如由 $\text{Mother}$ 定义与 $\text{Woman} \sqsubseteq \text{Person}$，自动推出 $\text{Mother} \sqsubseteq \text{Person}$（自动构建分类树）。
+3. **实例检测（Instance Checking）**：判断个体 $a$ 是否属于概念 $C$（即 $\mathcal{K} \models C(a)$）。在上面的 $\mathcal{A}$ 中：由 $\text{Woman}(\text{Bob})$ 和 $\text{Woman} \sqsubseteq \text{Person}$ 先推出 $\text{Person}(\text{Bob})$；再结合 $\text{hasChild}(\text{Alice}, \text{Bob})$ 得到 $(\exists \text{hasChild}.\text{Person})(\text{Alice})$；最后与 $\text{Woman}(\text{Alice})$ 合取，自动推导出原本未显式写入的结论 $\text{Mother}(\text{Alice})$！
+4. **一致性检测（Consistency）**：判断整个 $\mathcal{K} = (\mathcal{T}, \mathcal{A})$ 是否自相矛盾。如果有人误往 $\mathcal{A}$ 里再插入一条 $\text{Man}(\text{Alice})$，就会触发 $\text{Woman}(\text{Alice})$ 与 $\neg \text{Woman}(\text{Alice})$ 冲突，推理机报错拦截。
 
-### 系统结构（3 部件）
+### 2.4 本体（Ontology）的定义与五元组
 
-```
-┌──────────┐    ┌──────────┐    ┌──────────┐
-│  数据库   │ ←→ │  推理机   │ ←→ │  规则库   │
-│ (事实)    │    │ (控制)    │    │ (规则)    │
-└──────────┘    └──────────┘    └──────────┘
-```
+有了描述逻辑打底，**本体**在计算机科学里的经典定义（Studer, 1998）就非常好懂了：**本体是共享概念模型的明确的形式化规范说明**（四要素缺一不可：**共享**代表领域共识、**概念化**代表抽象建模、**明确**代表术语约束无二义、**形式化**代表机器可读可推理）。
 
-- **数据库**：初始事实、中间结果、最终结论
-- **规则库**：所有相关规则
-- **推理机**：
-  1. 按策略选规则与数据库匹配
-  2. 匹配多条时**冲突消解**
-  3. 执行规则后件
+在课程标准记号中，一个领域本体写成**五元组**（部分教材记作 $(C, R, F, A, I)$ 或 $(C, R, I, A, X)$，答卷时写清每个字母含义即可满分）：
 
-### 两种推理方向
+$$
+\mathcal{O} = \langle C,\ R,\ F(\text{或 } A_{\text{attr}}),\ A_{\text{axiom}},\ I \rangle
+$$
 
-| 方向 | 别名 | 思路 | 适用 |
-|---|---|---|---|
-| **正向推理** | 数据驱动、前向链 | 事实 → 规则 → 结论 | 已知事实，**求所有可能结论** |
-| **反向推理** | 目标驱动、反向链 | 目标 ← 规则 ← 事实 | 已知目标，**验证可行性** |
+其中 $C$ 为概念（类）集，$R$ 为二元或多元关系集，$F$（或属性集 $A_{\text{attr}}$）为特殊映射函数/属性集，$A_{\text{axiom}}$ 为永真公理约束集，$I$ 为具体实例集。常见关系除了刚才见过的 `subClassOf`（`kind-of`）和 `instance-of`，还有刻画整体与部件的 `part-of`（如 `发动机 part-of 汽车`）以及刻画特征归属的 `attribute-of`。
 
-**正向推理例子**（动物识别：目标 = "A 是猎豹？"）：
-```
-规则库：
-  R1: 有毛发 → 哺乳动物
-  R2: 吃肉 → 食肉动物
-  R3: 哺乳动物 ∧ 食肉动物 ∧ 黄褐色 ∧ 暗斑点 → 猎豹
+**思考与小练 1**：在描述逻辑 $\mathcal{ALC}$ 中，设原子概念 $\text{Professor}$（教授）、$\text{Course}$（课程）、$\text{GradCourse}$（研究生课），原子角色 $\text{teaches}$（讲授）。请分别用 $\mathcal{ALC}$ 公式写出：（1）“至少讲授一门研究生课的教授”；（2）“所讲授的全部课程都是研究生课（且至少讲授一门课）的教授”。如果把第（2）问括号里的条件漏掉，只写成 $\text{Professor} \sqcap \forall \text{teaches}.\text{GradCourse}$，会把哪类不该算进来的人误判进去？
 
-数据库：
-  A 有毛发 ✓ → 触发 R1 → 数据库新增"哺乳动物"
-  A 吃肉 ✓ → 触发 R2 → 数据库新增"食肉动物"
-  A 黄褐色 ✓，A 暗斑点 ✓ → 触发 R3 → "A 是猎豹"
-```
+<details class="exam-answer">
+<summary>先自己试一下，再展开看推导与解答</summary>
 
-### 优缺点
+**思路切入**：存在量词 $\exists R.C$ 保证“真有一条边连过去”，全称量词 $\forall R.C$ 只约束“一旦有边连过去，终点必须在 $C$ 里”，不保证边的存在性。
 
-| 优点 | 缺点 |
-|---|---|
-| 自然性：符合 IF-THEN 思维 | 效率低（规则多时匹配慢） |
-| 模块性：规则独立，易增删 | 不适合结构化知识 |
-| 不确定性：可加置信度 | 难以维护规则间一致性 |
-| 可解释性强 | 规则冲突难消解 |
+**完整解答**：
 
-> 产生式是专家系统的规则表示方式；专家系统通常由知识库、推理机和综合数据库组成。
+1. “至少讲授一门研究生课的教授”：
+
+   $
+   \text{Professor} \sqcap \exists \text{teaches}.\text{GradCourse}
+   $
+
+2. “所讲授的全部课程都是研究生课，且至少讲授一门课的教授”：
+
+   $
+   \text{Professor} \sqcap \forall \text{teaches}.\text{GradCourse} \sqcap \exists \text{teaches}.\top
+   $
+
+   其中 $\exists \text{teaches}.\top$ 也可写作 $\exists \text{teaches}.\text{Course}$，只要角色值域限定在课程即可。
+
+3. **漏掉存在限制的后果**：如果只写 $\text{Professor} \sqcap \forall \text{teaches}.\text{GradCourse}$，那么**本学期纯做科研、一门课都没教的教授**也会满足这个公式！因为对不教任何课的个体 $x$，不存在任何 $y$ 使得 $(x, y) \in \text{teaches}^{\mathcal{I}}$，一阶逻辑蕴含式 $\forall y\,(\text{teaches}(x, y) \rightarrow \text{GradCourse}(y))$ 的前件恒假，整条蕴含式发生**空真（Vacuous Truth）**。
+
+**易错提醒**：$\forall R.C$ 的“空真陷阱”是描述逻辑与 OWL 本体建模最经典的坑，要求“既有连接、又全部属于某类”时，必须把 $\exists R.\top$ 与 $\forall R.C$ 合取起来用。
+
+</details>
 
 ---
 
-## 5. 框架（Frame）
+## 三、W3C 语义网技术栈：RDF、RDFS 与 OWL 怎么层层咬合
 
-### 起源
-
-- 1975 年 Minsky 在论文 "A Framework for Representing Knowledge" 中提出；
-- 灵感来自视觉感知：人看到新场景时用"框架"去匹配。
-
-### 结构
-
-框架 = 带**槽位（slot）和侧面（facet）**的数据结构：
-
-```
-框架名: 鸟类
-  ISA: 动物
-  槽1: 翅膀
-      值: 有
-      继承: 默认
-  槽2: 飞行能力
-      值: 能
-      继承: 默认
-  槽3: 体色
-      值: 默认(灰)
-```
-
-### 关键机制
-
-- **继承**：子框架继承父框架的槽值
-- 鸵鸟继承"鸟"的"翅膀=有"，但**可重定义**"飞行能力=不能"——解决语义网络的"鸵鸟会飞"问题
-- **匹配**：新场景和框架匹配，填槽
-- **侧面**：每槽多个侧面（值类型、默认值、继承规则）
-
-### 优缺点
-
-| 优点 | 缺点 |
-|---|---|
-| 结构性：知识组织成结构化单元 | 缺乏形式化语义 |
-| 继承性：支持默认值和例外 | 难以处理动态变化 |
-| 自然性：符合人类认知 | 不适合过程性知识 |
-
-> 对比记忆：语义网络 = 平面的图；框架 = 带结构的"对象模板"。
-
----
-
-## 6. 描述逻辑（Description Logic，DL）
-
-### 定位
-
-- **一阶谓词逻辑的可判定子集**（为本体推理设计）
-- 1980s 提出，是 **OWL、Protégé** 的逻辑基础
-- 解决 FOPL 不可判定 + 语义网络无严格语义的中间路线
-
-### 核心构件
-
-| 构件 | 含义 | 例子 |
-|---|---|---|
-| **概念（Concept）** = 类 | 对象的集合 | `人物`、`学生` |
-| **角色（Role）** = 属性/关系 | 二元关系 | `有孩子`、`教授课程` |
-| **个体（Individual）** | 具体实例 | `姚明`、`知识图谱课` |
-| **构造算子** | 构造复杂概念 | 合取 ⊓、析取 ⊔、非 ¬、存在 ∃、全称 ∀ |
-
-### 表示示例
-
-| 自然语言 | DL 形式 |
-|---|---|
-| "人" | `Person` |
-| "有孩子的男人" | `Man ⊓ ∃hasChild.Person` |
-| "有至少 3 个孩子的人" | `Person ⊓ ≥3 hasChild` |
-| "母亲" | `Woman ⊓ ∃hasChild.Person` |
-
-### TBox vs ABox
-
-- **TBox（Terminology Box）**：**模式层**——定义概念和角色
-  - `Mother ≡ Woman ⊓ ∃hasChild.Person`
-- **ABox（Assertion Box）**：**实例层**——具体个体的断言
-  - `Mother(Alice)`，`hasChild(Alice, Bob)`
-
-> TBox 记录类定义，ABox 记录类的实例，分别对应概念层和实例层。
-
-### 推理任务（DL 核心价值）
-
-| 任务 | 含义 | 例子 |
-|---|---|---|
-| **概念可满足（Satisfiability）** | 概念能否有实例 | 若已声明 `Man ⊓ Woman ⊑ ⊥`，则二者交集不可满足 |
-| **概念包含（Subsumption）** | A 是否包含 B | `Mother ⊑ Woman` |
-| **实例检测（Instance Checking）** | 个体是否属于概念 | `Mother(Alice)` 是否成立 |
-| **一致性（Consistency）** | ABox 是否矛盾 | 在 Man 与 Woman 已声明不相交时，Alice 同属二者会矛盾 |
-
-### 优缺点
-
-| 优点 | 缺点 |
-|---|---|
-| 可判定性：算法保证终止 | 表达力弱于 FOPL |
-| 形式化语义 | 难处理不确定性 |
-| 支持自动推理 | 实现复杂 |
-| OWL 标准化 | |
-
----
-
-## 7. 本体（Ontology）
-
-### 定义
-
-- 起源于哲学（"存在的本质"）
-- **AI 视角**：本体是**特殊类型的术语集**，具有结构化特点，更适合计算机处理
-- 作用：把领域知识用**共享的、形式化的、明确的概念集**描述出来
-
-### 本体的构成（5 元组）
-
-```
-本体 O = (C, R, F, A, I)
-  C = 概念集（Class）
-  R = 关系集（Relation）
-  F = 函数集（Function）
-  A = 公理集（Axiom）
-  I = 实例集（Instance）
-```
-
-- **函数**是特殊关系：前 $n-1$ 个元素能唯一确定第 $n$ 个元素，如 `Father-of(x,y)`。
-- 属性仍然是建模要素，但在这份课件的五元组定义中，它属于关系语义，不能用来替换 Function。
-
-### 关系类型
-
-| 关系 | 含义 | 例子 |
-|---|---|---|
-| **part-of** | 部分与整体 | 翅膀 part-of 鸟 |
-| **kind-of / subClassOf** | 继承 | 鸟 kind-of 动物 |
-| **instance-of** | 实例与类 | 姚明 instance-of 体育人物 |
-| **attribute-of** | 属性 | 年龄 attribute-of 人 |
-
-### 本体 vs 知识图谱
-
-| 维度 | 本体 | 知识图谱 |
-|---|---|---|
-| 层 | 概念层 / 模式层 | 概念层 + 实例层（包含本体） |
-| 内容 | 类、关系、属性、公理 | 大量实例三元组 |
-| 规模 | 通用本体数千概念，领域更少 | 实例可达数十亿 |
-| 推理 | 描述逻辑推理 | 本体推理 + 图结构推理 + 表示学习 |
-
-> 本体给出 schema，实例数据填充具体事实，因此可以把 KG 写成“本体（schema）+ 实例（data）”。
-
-课件用四个词限定“什么才算本体”：**共享（shared）**、**概念化（conceptualization）**、**明确（explicit）**和**形式化（formal）**。只有个人私有分类、没有共享语义和形式约束的目录，不一定构成严格意义上的本体。
-
-**Protégé** 是课件中的本体建模工具。可以在其中建立 Class 层次、Object Property、Data Property 和 Individual，再用 HermiT 等推理机检查一致性。LLM 可以辅助生成或补全本体，但仍需要用类型、公理和人工审核约束结果。
-
----
-
-## 8. RDF（Resource Description Framework）
-
-### 定位
-
-- W3C 推荐标准
-- KG 的**最基本数据模型**
-- 用**三元组 (Subject, Predicate, Object)** 描述资源
-
-### 三个组成
-
-- **资源（Resource）**：用 URI 标识任何事物
-  - 例：`http://www.w3.org/People/Berners-Lee/card#i`
-- **属性（Property）**：资源的特征或关系
-- **陈述/语句（Statement）**：一个三元组 = 一个事实
-
-### 数据模型
-
-- 本质是**有向标记图**
-- 节点 = Subject 或 Object（URI 资源 + literal + blank node）
-- 边 = Predicate（有方向）
-
-### 表示方式
-
-| 方式 | 例子 |
-|---|---|
-| 三元组 | `(ex:Beijing, ex:locatedIn, ex:China)` |
-| RDF/XML | `<rdf:Description rdf:about="ex:Beijing"><ex:locatedIn rdf:resource="ex:China"/></rdf:Description>` |
-| Turtle | `ex:Beijing ex:locatedIn ex:China .` |
-| N-Triple | `<ex:Beijing> <ex:locatedIn> <ex:China> .` |
-
-### 命名空间（Namespace）
-
-```turtle
-@prefix ex: <http://example.org/> .
-@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
-@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
-@prefix owl: <http://www.w3.org/2002/07/owl#> .
-@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
-```
-
-- **rdf:**：RDF 核心词汇
-- **rdfs:**：RDF Schema（类、属性、子类、子属性）
-- **owl:**：Web 本体语言
-- **xsd:**：XML Schema 数据类型
-
-### RDF Schema（RDFS）核心词汇
-
-| 词汇 | 含义 | 例子 |
-|---|---|---|
-| `rdfs:Class` | 声明一个类 | `ex:Person rdf:type rdfs:Class` |
-| `rdf:type` | 声明实例属于类 | `ex:姚明 rdf:type ex:人物` |
-| `rdfs:subClassOf` | 子类 | `ex:体育人物 rdfs:subClassOf ex:人物` |
-| `rdfs:subPropertyOf` | 子属性 | `ex:身高 rdfs:subPropertyOf ex:属性` |
-| `rdfs:domain` | 属性定义域 | `ex:身高 rdfs:domain ex:人物` |
-| `rdfs:range` | 属性值域 | `ex:身高 rdfs:range xsd:decimal` |
-| `rdfs:label` | 标签 | `ex:姚明 rdfs:label "姚明"@zh` |
-| `rdfs:comment` | 注释 | `ex:姚明 rdfs:comment "中国篮球运动员"@zh` |
-
-### 语义网技术栈
+理论上的描述逻辑和本体怎么放到真实的互联网上交换存储？Tim Berners-Lee 领导 W3C 设计了著名的**语义网技术栈（Semantic Web Cake）**。2026 春期末简答题第三大题第 1 小问直接要求分别阐述这几层的功能：
 
 ![语义网技术栈](/images/knowledge-graph/semantic-web-stack.png)
 
-*全局标识和文档语法在底层，向上依次增加图事实、模式、公理、查询与可信应用。*
+我们自底向上把每一层到底干什么剥清楚：
 
-| 层次 | 负责什么 |
-|---|---|
-| URI / IRI | 给网络资源全局标识 |
-| XML、XML Schema | 提供文档语法和数据类型 |
-| RDF | 用主语—谓语—宾语表达图事实 |
-| RDFS | 定义类、属性、定义域、值域和子类层次 |
-| OWL | 增加等价、不相交、互逆和基数等公理 |
-| SPARQL | 用图模式匹配查询 RDF 数据 |
+1. **标识与字符层（URI / IRI + Unicode）**：解决“重名怎么办”。用全局唯一的统一资源标识符（URI，支持中文等国际化字符时称 IRI）给每个实体、概念和关系发一张全球身份证。比如苹果公司是 `http://example.org/entity/Apple_Inc`，水果苹果是 `http://example.org/entity/Apple_Fruit`，名字再像也不会撞车。
+2. **语法序列化层（XML / Turtle / N-Triples / JSON-LD）**：规定三元组落成文本文件时怎么打括号、怎么写前缀缩写。
+3. **事实数据模型层（RDF）**：用主—谓—宾三元组把事实连成有向图。
+4. **轻量模式层（RDFS）**：在 RDF 上定义类、子类、子属性以及属性的定义域和值域。
+5. **强本体逻辑层（OWL）**：把描述逻辑公理搬上语义网，表达不相交、对称、传递、函数性与基数限制，支撑严格自动推理。
+6. **图查询层（SPARQL）**：语义网上的“SQL”，用带变量的三元组子图模式去匹配查询 RDF 图（第八讲详细展开）。
 
-课件顶层还列出 RIF、加密、证明、信任和用户界面等能力。它们讨论规则怎样交换、推理结果怎样证明、来源是否可信，不是新的知识数据模型。
+### 3.1 RDF 数据模型、序列化格式与多元关系“中间节点”拆解
 
-### RDF 局限性 → 引出 OWL
+**RDF（Resource Description Framework，资源描述框架）**由三要素构成：**资源（Resource，用 IRI 标识）**、**属性/谓词（Property，只能是 IRI）**和**陈述（Statement，即一条 `(Subject, Predicate, Object)` 三元组）**。注意一个严格语法边界：
 
-RDF/RDFS 表达不了：
-- 类的**不相交**（DisjointWith）
-- 属性的**特征**（传递、对称、函数性）
-- **基数约束**（最小/最大）
-- **枚举类**
+- **主语（Subject）**：可以是 IRI 资源或**空白节点（Blank Node，记作 `_:b1`，代表存在某个未命名的匿名资源）**，**绝不能是字面量**；
+- **谓词（Predicate）**：**只能是 IRI 资源**；
+- **宾语（Object）**：可以是 IRI 资源、空白节点，也可以是**字面量（Literal，如带语言标签的 `"北京航空航天大学"@zh` 或带数据类型的 `"2.26"^^xsd:decimal`）**。
 
-→ **OWL** 解决。
-
----
-
-## 9. OWL（Web Ontology Language）
-
-### 定位
-
-- W3C 推荐标准
-- 在 RDF 之上，**基于描述逻辑**
-- 弥补 RDF 表达能力不足
-
-### OWL 1 与 OWL 2
-
-OWL Lite、OWL DL 和 OWL Full 是 **OWL 1** 的三个子语言，不能把后续版本 OWL 2 当作排在 OWL Full 后面的“第四档”。本讲重点是 OWL 2 的三个 Profile：
-
-| OWL 2 Profile | 主要目标 | 适用场景 |
-|---|---|---|
-| **OWL 2 QL** | 基于本体的数据查询 | 将本体查询改写到关系数据库 |
-| **OWL 2 EL** | 概念术语描述与本体推理 | 大型、层次深的术语体系 |
-| **OWL 2 RL** | 规则化的可扩展推理 | 推理复杂度控制在多项式时间 |
-
-OWL 1 中，OWL Lite 和 OWL DL 保留了可判定的描述逻辑语义，OWL Full 允许更自由地混用 RDF 和 OWL，但不保证推理可判定。
-
-### OWL 核心构造
+同一组事实，在工程中最常用 **Turtle（简洁易读）** 格式书写。看下面这段完整的 RDF + RDFS 例子：
 
 ```turtle
-@prefix ex: <http://example.org/> .
-@prefix owl: <http://www.w3.org/2002/07/owl#> .
-@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix ex:   <http://example.org/buaa#> .
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
 
-ex:男人 owl:disjointWith ex:女人 .
-ex:配偶 rdf:type owl:SymmetricProperty .
-ex:祖先 rdf:type owl:TransitiveProperty .
-ex:身高 rdf:type owl:FunctionalProperty .
-ex:hasTeacher owl:inverseOf ex:hasStudent .
+# 1. RDFS 模式层定义（概念与属性约束）
+ex:Faculty       rdfs:subClassOf   ex:Person .
+ex:AdvisorOf     rdfs:subPropertyOf ex:ColleagueOrMentorOf .
+ex:teaches       rdfs:domain       ex:Faculty ;
+                 rdfs:range        ex:Course .
+
+# 2. RDF 实例层事实（注意分号 ; 表示共用主语，句号 . 结束陈述）
+ex:ProfNiu       ex:teaches        ex:KG2026 ;
+                 ex:AdvisorOf      ex:StudentLi ;
+                 rdfs:label        "牛老师"@zh .
 ```
 
-互逆属性的正确词汇是小写开头的 `owl:inverseOf`。描述逻辑中的 $⊓$、$∃$、$≥$ 等概念表达式需要转成 OWL 对应的 RDF 结构，不能直接写进 Turtle 主谓宾位置。课件“对称性”示例旁的 `owl:TransitiveProperty` 声明的是传递性；配偶关系应使用 `owl:SymmetricProperty`。
+顺着上面这段 Turtle 代码，我们直接把 **RDFS 五大核心推理原语**怎么干活算一遍：
 
-### OWL 推理机
-
-- **HermiT**、**Pellet**、**FaCT++**
-- 自动做：概念分类（subsumption）、一致性检查、实例分类、属性推理
-
----
-
-## 10. SPARQL 与 JSON-LD
-
-SPARQL 是 RDF 查询语言，不是另一套知识模型。课件的商品例子先用 RDF 记录华为 FreeBuds Pro 2 的品牌和功能，再用 OWL 规则推出“同品牌商品”和“同功能商品”。查询这两类关联商品可以写成：
-
-```sparql
-PREFIX schema: <http://item.org/schema#>
-PREFIX item: <http://item.org/>
-
-SELECT DISTINCT ?item
-WHERE {
-  { ?item schema:同功能商品 item:Haiwei_FreeBuds_Pro2 . }
-  UNION
-  { ?item schema:同品牌商品 item:Haiwei_FreeBuds_Pro2 . }
-}
-```
+- 因为 `ex:teaches rdfs:domain ex:Faculty`（定义域约束：凡是能发出 `teaches` 边的主语必属 `Faculty` 类）且 `ex:ProfNiu ex:teaches ex:KG2026`，RDFS 推理机立刻推出：`ex:ProfNiu rdf:type ex:Faculty`；
+- 同理，由 `rdfs:range ex:Course`（值域约束：凡是被 `teaches` 指向的宾语必属 `Course` 类），自动推出：`ex:KG2026 rdf:type ex:Course`；
+- 再结合 `ex:Faculty rdfs:subClassOf ex:Person`（子类传递），继续推出：`ex:ProfNiu rdf:type ex:Person`；
+- 由 `ex:AdvisorOf rdfs:subPropertyOf ex:ColleagueOrMentorOf`（子属性继承），从 `ex:ProfNiu ex:AdvisorOf ex:StudentLi` 自动推出：`ex:ProfNiu ex:ColleagueOrMentorOf ex:StudentLi`。
 
 ![RDF 电商商品表示与推理示例](/images/knowledge-graph/rdf-ecommerce-example.png)
 
-*URI 标识商品，RDF 写事实，RDFS/OWL 规定语义，SPARQL 查询推理后的关联。*
+到这里你会遇到一个非常扎心的问题：**RDF 边本身是光秃秃的一个谓词 IRI，不能直接往边上挂键值对属性**！如果我想表达“姚明在 **2002 年至 2011 年期间** 效力于休斯顿火箭队”，或者“姚明的身高数值是 `2.26`、单位是 `米`”，二元三元组怎么装得下三元、四元信息？
 
-JSON-LD 则用 `@context` 把普通 JSON 字段链接到共享词汇，用 `@id` 标识资源：
+RDF 的标准解法是引入**空白节点（Blank Node）或事件/度量中间节点（N-ary Relation / Reification）**，把一条带修饰的边拆成一簇二元边：
 
-```json
-{
-  "@context": "https://schema.org",
-  "@id": "https://example.org/people/1",
-  "@type": "Person",
-  "name": "李明",
-  "jobTitle": "知识工程师"
-}
+```turtle
+# 用空白节点 _:career1 把“效力时间段”挂在中间事件节点上
+ex:YaoMing   ex:hasCareer    _:career1 .
+_:career1    ex:team         ex:HoustonRockets ;
+             ex:startYear    "2002"^^xsd:gYear ;
+             ex:endYear      "2011"^^xsd:gYear .
 ```
 
-它保留 JSON 的开发体验，同时可以解释为 RDF 有向图。
+记住这个拆法——期末对比 RDF 和属性图时，“**RDF 节点和边不能直接挂键值对属性，附加修饰信息必须新增中间节点拆分**”是头号采分点。
+
+### 3.2 OWL 本体语言：补齐 RDFS 写不出来的逻辑约束
+
+光有 RDFS 的 `subClassOf` 和 `domain/range` 还远远不够。比如你想规定“男性和女性两个类不能有交集”、“配偶关系是对称的”、“每个人至多有一个亲生母亲”，RDFS 完全无能为力。为此 W3C 推出了基于描述逻辑的 **OWL（Web Ontology Language）**。
+
+早期 OWL 1 按表达力与可判定性的权衡划分为三个递进子语言（$\text{OWL Lite} \subset \text{OWL DL} \subset \text{OWL Full}$），加上现行标准 OWL 2，构成了期末必背的四档体系：
+
+| 子语言层级 | 底层描述逻辑 | 表达能力 | 计算可判定性 | 工程定位与边界 |
+| --- | --- | --- | --- | --- |
+| **OWL Lite** | $\mathcal{SHIF}(\mathbf{D})$ | 最弱 | 可判定（复杂度最低） | 仅支持简单分类层级与 $0/1$ 基数约束 |
+| **OWL DL** | $\mathcal{SHOIN}(\mathbf{D})$ | 强 | **完全可判定** | 保留完整描述逻辑推理保证（要求类、个体、属性严格分家） |
+| **OWL Full** | 无限制 RDF 超集 | 最强 | **不可判定** | 允许把一个类同时当个体用（元建模），牺牲推理停机保证换极致自由 |
+| **OWL 2 DL** | $\mathcal{SROIQ}(\mathbf{D})$ | 很强 | **完全可判定** | 现行工业与学术主流标准，支持属性链复合公理等特性 |
+
+OWL 最常考的四组核心构造公理及推理效果如下（配 **HermiT**、**Pellet**、**FaCT++** 等推理机执行）：
+
+1. **类的等价与不相交**：`owl:equivalentClass`（两类外延相等）、`owl:disjointWith`（如 `ex:Male owl:disjointWith ex:Female`，一旦某实例同时归入两类立即判不一致）。
+2. **属性代数特征**：
+   - `owl:SymmetricProperty`（对称性）：若 $(x, r, y)$ 则自动推出 $(y, r, x)$，如 `配偶`、`同学`；
+   - `owl:TransitiveProperty`（传递性）：若 $(x, r, y)$ 且 $(y, r, z)$ 则推出 $(x, r, z)$，如 `位于区域`、`祖先`；
+   - `owl:FunctionalProperty`（函数性/唯一值）：对同一个主语 $x$，若 $(x, r, y_1)$ 且 $(x, r, y_2)$，则推出 $y_1 = y_2$（如 `亲生母亲`、`身份证号`）；反之 `owl:InverseFunctionalProperty` 由宾语唯一决定主语；
+   - `owl:inverseOf`（互逆关系）：若 $r_1$ 与 $r_2$ 互逆，由 `(牛老师, 讲授, 知识图谱)` 直接推出 `(知识图谱, 被讲授于, 牛老师)`。
+3. **基数约束（Cardinality）**：`owl:minCardinality`、`owl:maxCardinality`、`owl:cardinality`，精确限制某属性连接对象的最少/最多数量。
+4. **个体等价与不等价及枚举类**：`owl:sameAs`（跨图谱实体对齐的核心词汇，声明两个不同 URI 指向同一现实实体）、`owl:differentFrom`、`owl:oneOf`（通过穷举成员定义封闭类，如大洲集合）。
 
 ---
 
-## 11. 属性图（Property Graph）
+## 四、工业界的主力数据模型：属性图（Property Graph）与大一统对比
 
-### 定位
+### 4.1 为什么图数据库偏爱属性图
 
-- 和 RDF **并列**的另一套 KG 数据模型
-- **图数据库**（Neo4j、JanusGraph、OrientDB）的标准模型
-- **工业界更常用**
+当互联网大厂用图谱做金融反欺诈或社交推荐时，每条转账边上都带着“转账金额、交易时间戳、终端 IP、手续费”七八个属性。如果硬按 RDF 的规矩把每一笔转账都拆成五六个空白节点和边，整张图的边数会瞬间暴涨五倍，遍历跳数也翻倍。
 
-### 三要素
+因此，以 **Neo4j**、JanusGraph、NebulaGraph 为代表的工业界图数据库普遍采用**属性图（Property Graph）**模型。在课程第八讲与期末串讲中，属性图的严格构成被归纳为**“节点 4 条性质 + 边 5 条性质”**：
 
-- **节点（Node）**：实体，有类型标签 + 属性键值对
-- **边（Relationship）**：定向、有类型 + 属性键值对
-- **属性（Property）**：键值对，节点和边都可以有
+- **节点（Node）的 4 个特征**：① 拥有全局唯一标识符 ID；② 拥有一组出边；③ 拥有一组入边；④ 拥有一组**键值对属性集合（Key-Value Properties）**，且可打上一个或多个类型标签（Label，如 `:Person:Teacher`）。
+- **边（Relationship）的 5 个特征**：① 拥有全局唯一标识符 ID；② 有明确的**起始节点（头节点）**；③ 有明确的**结束节点（尾节点）**；④ 有明确的**关系类型标签（Type）**与方向；⑤ 边本身也可以直接挂载一组**键值对属性集合**。
 
-### 示例
+刚才在 RDF 里要绕空白节点才能写出来的“姚明 2002–2011 效力火箭队”，在属性图的 Cypher 语法里一行就直白落地：
 
 ```cypher
-// 节点
-(姚明:Person {姓名:"姚明", 身高:2.26, 出生年份:1980})
-(上海:City {名称:"上海"})
-
-// 边
-(姚明)-[:出生于 {时间:1980}]->(上海)
+(yao:Player {name: "姚明", height: 2.26})-[:PLAYED_FOR {startYear: 2002, endYear: 2011}]->(rockets:Team {name: "休斯顿火箭"})
 ```
 
-### 属性图 vs RDF
+### 4.2 属性图 vs RDF 图（期末必考核心对比）
 
-| 维度 | 属性图 | RDF |
-|---|---|---|
-| 节点/边的原生属性 | 节点和边均可原生携带键值属性 | 无原生边属性；陈述元数据需额外建模 |
-| 标准化 | 无 W3C 标准（de facto Neo4j） | W3C 标准 |
-| 推理支持 | 弱（无内置描述逻辑） | 强（OWL） |
-| 工业落地 | **主流**（Neo4j 用户多） | 学术 / 政府 / 出版业多 |
-| 查询语言 | **Cypher**（Neo4j） | **SPARQL**（W3C） |
-| 数据规模 | 千亿级（JanusGraph） | 万亿级（专用三元组库） |
-| Schema 灵活性 | 灵活，不强制 | OWL 严格，RDF 自由 |
+| 对比维度 | RDF 图（语义网路线） | 属性图（图数据库路线） |
+| --- | --- | --- |
+| **节点与边能否直接挂属性** | **不能**。边只是谓词 IRI；给边加属性必须引入空白节点/重化节点拆分 | **原生支持**。节点和边内部都直接携带任意键值对属性字典 |
+| **全局标识与跨库融合** | 采用全球唯一 URI/IRI，跨组织发布与多源知识库合并极其自然 | 内部整数 ID 仅在单库有效，更聚焦企业内部循环业务系统 |
+| **标准化程度** | W3C 国际统一标准（RDF / RDFS / OWL / SPARQL 全套规范） | 长期由厂商事实主导（Neo4j Cypher / Gremlin，近年才推出 ISO GQL 标准） |
+| **内置语义推理能力** | **强**，原生衔接 RDFS 与 OWL 描述逻辑推理机 | **弱**，引擎专注高效图遍历与模式匹配，逻辑规则需上层业务或插件实现 |
+| **标准查询语言** | **SPARQL** | **Cypher**（及 Gremlin / GQL） |
+| **典型存储系统与场景** | Apache Jena、RDF4J、Virtuoso、AllegroGraph；多用于开放百科、政府出版、医药本体 | Neo4j、JanusGraph、OrientDB；多用于金融风控、社交网络、企业级推荐与业务检索 |
 
-> RDF 更强调标准化与互操作，属性图更贴近图数据库的工程使用；两者可以转换，但原生建模方式不同。
+### 4.3 全章知识表示方法全景速查与表示学习伏笔
 
-### RDF 的"中间节点表示属性"
+走到这里，符号主义的知识表示工具箱已经全部亮出来了。但无论是 RDF 还是属性图，只要停留在离散符号层面，每个实体本质上还是一个孤立的 one-hot 编号：机器单看编号无法算出“北京”和“上海”在语义上有多相近，也没法把离散三元组直接可微地塞进深度神经网络。
 
-```
-<姚明> <身高> _:b1 .          ← blank node
-_:b1 <数值> "2.26" .
-_:b1 <单位> "米" .
-```
+于是 2013 年 **TransE** 横空出世，开启了**知识表示学习（KRL / KGE）**：把实体和关系映射到低维连续向量空间 $\mathbb{R}^d$，让成立的三元组满足向量平移 $\mathbf{h} + \mathbf{r} \approx \mathbf{t}$（我们将在第 10、11 讲彻底推透这一大族模型）。最后用一张全景对比表收拢本讲全部表示流派：
 
-属性图直接：
-```
-(姚明 {身高: "2.26 米"})
-```
+| 表示方法 | 核心结构形式 | 突出优势 | 关键局限 | 典型适用场景 |
+| --- | --- | --- | --- | --- |
+| **一阶谓词逻辑** | 谓词公式 + 量词 | 语义绝对严密、通用演绎保真 | 组织松散、无不确定性、高阶推理不可判定 | 数学定理证明、小规模严格验证 |
+| **语义网络** | 概念节点 + 语义边 | 直观易懂、符合人类联想记忆 | 缺乏形式化公理语义，易产生错误继承 | 早期自然语言理解与教学示意 |
+| **产生式系统** | `IF P THEN Q` 规则 + 置信度 | 模块化易增删、支持不确定性与正反向推理 | 规则库大时匹配冲突消解慢、难表层次骨架 | 医疗诊断与工业故障排查专家系统 |
+| **框架（Frame）** | 槽（Slot）+ 侧面（Facet） | 对象聚合度高、支持默认继承与例外覆盖 | 缺乏严格的数理逻辑语义标准 | 对话槽位填充、结构化对象模板 |
+| **描述逻辑（DL）** | 概念/角色构造算子 + TBox/ABox | 一阶逻辑的可判定子集，形式化语义严密 | 表达力受二元角色限制，难表连续概率 | OWL 本体自动分类与一致性校验 |
+| **RDF / RDFS** | `(S, P, O)` 有向图 + 轻量模式 | W3C 全球统一标准，跨源开放互联极佳 | 边无内部属性（多元关系需加中间节点）、约束弱 | 开放链接数据交换、百科图谱发布 |
+| **OWL** | RDF 底座 + 描述逻辑公理 | 支持对称、传递、不相交、基数等强语义推理 | 大规模实例下完整 DL 推理计算开销极高 | 生物医学（SNOMED CT）等严谨领域本体 |
+| **属性图** | 带标签属性节点 + 带属性有向边 | 建模紧凑自然，工业界多跳图遍历极快 | 缺少内置本体逻辑推理机，跨库全局对齐弱 | 企业级图数据库（Neo4j）、金融风控 |
+| **分布式表示（KGE）** | 低维稠密实数/复数向量 | 消除符号稀疏鸿沟，矩阵运算极快且无缝融 DL | 向量维度缺乏符号级确定性可解释性 | 大规模链接预测、知识增强推荐与问答 |
 
-> 这个例子表现的是两种原生模型的差异：属性图直接写键值对，RDF 通过额外三元组表达复合值。
+**思考与小练 2**：设一个 RDFS + OWL 小型知识库包含以下 4 条模式公理与 2 条实例事实：
 
----
+- 公理 1：`ex:marries rdf:type owl:SymmetricProperty`
+- 公理 2：`ex:ancestorOf rdf:type owl:TransitiveProperty`
+- 公理 3：`ex:teaches rdfs:domain ex:Teacher`
+- 公理 4：`ex:Teacher rdfs:subClassOf ex:Staff`
+- 事实 A：`ex:Alice ex:marries ex:Bob`
+- 事实 B：`ex:Bob ex:teaches ex:Math101`
 
-## 12. 知识表示学习（KRL）— 概念引入
+请一步步写出推理机能够从中自动推导出的全部新增实例级结论，并注明每一步用到了哪条公理。
 
-### 为什么需要
+<details class="exam-answer">
+<summary>先自己试一下，再展开看推导与解答</summary>
 
-传统表示痛点：
-- **稀疏性**：one-hot，百万实体 = 百万维
-- **语义鸿沟**：符号相似 ≠ 语义相似
-- **难以融入 DL**：符号不能直接喂给神经网络
+**思路切入**：逐条核对实例事实触发了哪些属性特征公理（对称/传递）或 RDFS 定义域、子类传递规则。
 
-### 目标
+**完整解答**：
 
-- 实体/关系表示成**稠密低维实值向量**
-- 向量之间有**语义距离**（cosine 距离近 = 语义相似）
-- 可直接用于神经网络下游任务
+1. 由**事实 A** `ex:Alice ex:marries ex:Bob` 与**公理 1**（`owl:SymmetricProperty` 对称属性）：
+   自动推出新关系三元组：`ex:Bob ex:marries ex:Alice`。
+2. 由**事实 B** `ex:Bob ex:teaches ex:Math101` 与**公理 3**（`rdfs:domain` 定义域约束，凡发出 `ex:teaches` 边的主语必属于 `ex:Teacher`）：
+   自动推出新类型断言：`ex:Bob rdf:type ex:Teacher`。
+3. 由上一步推出的 `ex:Bob rdf:type ex:Teacher` 与**公理 4**（`rdfs:subClassOf` 子类包含）：
+   自动推出上位类型断言：`ex:Bob rdf:type ex:Staff`。
+4. 注意**公理 2**（`ex:ancestorOf` 传递性）由于当前 ABox 中没有任何 `ex:ancestorOf` 事实输入，不会凭空触发新实例结论。
 
-### 经典代表：TransE（2013）
+**易错提醒**：很多初学者看到 `ex:Alice ex:marries ex:Bob` 和 `ex:Bob rdf:type ex:Teacher`，会凭生活直觉乱推 `ex:Alice` 也是老师，或者误把 `domain` 当成校验报错器。记住在 OWA + RDFS 下，`rdfs:domain` **是正向类型推导规则而非类型检查报错**——哪怕此前没声明 Bob 是老师，只要他教了课，系统就自动给他推上 `ex:Teacher` 标签！
 
-- 核心假设：**h + r ≈ t**（头实体 + 关系 ≈ 尾实体）
-- 例：`Vec(姚明) + Vec(出生于) ≈ Vec(上海)`
-- 损失函数：让正样本距离小、负样本距离大
+</details>
 
-对正确事实“姚明出生于上海”，训练希望
+**思考与小练 3**：我们要把一条电商业务事实——“用户 `U101` 在 `2026-05-20` 以 `299` 元的价格购买了商品 `Item88`，并给出了 `5` 星评价”——分别存入 **Neo4j 属性图**与标准 **RDF 三元组库**。请分别写出对应的 Cypher 表示和 Turtle（RDF）表示，并解释为什么在频繁按交易时间与评分过滤查询时属性图更占便宜。
 
-$$
-\lVert \mathbf v_{\text{姚明}}+\mathbf v_{\text{出生于}}
--\mathbf v_{\text{上海}}\rVert
-$$
+<details class="exam-answer">
+<summary>先自己试一下，再展开看推导与解答</summary>
 
-尽可能小；对“姚明出生于北京”等错误候选，希望同一距离更大。只拉近正例而不构造负例，向量可能全部塌缩在一起。
+**思路切入**：属性图直接把时间、价格、评分塞进 `BOUGHT` 边的属性字典；RDF 不能给边挂属性，必须把“这一次购买行为”抽成一个独立的中间节点（或空白节点）。
 
-课件还列出实数向量或张量、复数空间、高斯分布和流形空间四类表示。它们分别便于一般数值计算、表达对称/反对称关系、表达不确定性，以及建模非线性几何。TransE 只是其中最容易理解的起点。
+**完整解答**：
 
----
+1. **属性图（Cypher）表示**（仅需 2 个实体节点、1 条带属性的有向边）：
 
-## 13. 各表示方法对比总结
+   ```cypher
+   (u:User {id: "U101"})-[:BOUGHT {date: "2026-05-20", price: 299, rating: 5}]->(i:Item {id: "Item88"})
+   ```
 
-| 表示方法 | 形式 | 优点 | 缺点 | 适用 |
-|---|---|---|---|---|
-| **一阶谓词逻辑** | 符号 + 量词 | 严密、自然、通用 | 无不确定性、组织性差、组合爆炸 | 形式化推理、小规模 |
-| **语义网络** | 有向图 | 直观、联想、结构化 | 非严格、效率低、无法量化 | 早期 AI、NLU |
-| **产生式** | IF-THEN 规则 | 自然、模块化、可解释、不确定性 | 效率低、难维护 | 专家系统、规则引擎 |
-| **框架** | 槽-侧面结构 | 继承、默认值、结构化 | 缺乏形式化语义 | 视觉、对象识别 |
-| **描述逻辑** | DL 语法 | 可判定、形式化、OWL 基础 | 表达力受限 | 本体推理 |
-| **本体** | 5 元组 | 共享、明确、形式化 | 构建成本高 | 领域知识建模 |
-| **RDF** | 三元组 | 标准化、灵活、可融合 | 无属性、表达弱 | 语义网、数据交换 |
-| **OWL** | DL + RDF | 强表达、可推理 | 复杂、性能差 | 复杂本体建模 |
-| **属性图** | 节点+边+属性 | 工业实用、查询高效 | 无 W3C 标准、推理弱 | 图数据库应用 |
-| **表示学习** | 向量 | 可融 DL、语义平滑 | 不可解释、需训练 | DL+KG 融合 |
+2. **RDF 图（Turtle）表示**（必须引入购买事件中间节点 `_:order1` 或 `ex:Order_001`，拆成 5 条三元组）：
 
----
+   ```turtle
+   ex:U101    ex:placedOrder  _:order1 .
+   _:order1   ex:boughtItem   ex:Item88 ;
+              ex:orderDate    "2026-05-20"^^xsd:date ;
+              ex:price        299 ;
+              ex:rating       5 .
+   ```
 
-## 14. 表示方法关系
+3. **工程性能差异原因**：在属性图中，`U101` 到 `Item88` 只有 1 跳边，交易时间与评分紧挨在边的属性槽里顺序读取即可过滤；而在 RDF 图中，原本的 1 跳关系被迫膨胀成 2 跳路径加 3 条字面量分支边，查询时需要做多次三元组自连接（Join）把同一个 `_:order1` 的 5 条属性重新拼回来，内存占用与连接开销都显著增加。
 
-```
-知识表示
-├── 发展时间线
-│   ├── 1934 产生式 → 1960 年前 FOPL → 1966 语义网 → 1975 框架
-│   ├── 1980s 描述逻辑 → 1998 RDF → 2004 OWL
-│   ├── 2000s+ 属性图 → 2013+ 表示学习
-│
-├── 传统表示（5 种）
-│   ├── 一阶谓词逻辑 FOPL
-│   ├── 语义网络
-│   ├── 产生式（IF-THEN 规则）
-│   ├── 框架（槽+侧面+继承）
-│   └── 描述逻辑（FOPL 可判定子集）
-│
-├── 本体
-│   └── 5 元组(C,R,F,A,I)
-│
-├── 标准化表示（3 套）
-│   ├── RDF（三元组+命名空间+RDFS）
-│   ├── OWL（OWL 2 QL/EL/RL）
-│   ├── SPARQL / JSON-LD
-│   └── 属性图（Neo4j/Cypher）
-│
-└── 表示学习
-    └── 向量/复数/高斯/流形；h+r≈t
-```
+**易错提醒**：在 RDF 里千万不要写成 `ex:U101 ex:bought ex:Item88` 然后另起一行 `ex:bought ex:price 299`！后者是在给**整个 `ex:bought` 谓词本身**赋值（变成全网所有购买行为都是 299 元），而不是给 U101 买 Item88 这一次具体购买赋值。
 
----
+</details>
+
+**思考与小练 4（2026 春期末真题变式）**：为什么说“OWL Full 表达能力最强，但在工程推理中反而往往优先选用 OWL DL（或 OWL 2 DL）”？如果一个动物识别专家系统已经收集到“某待测动物有毛发、吃肉、毛色黄褐、身上有黑色条纹”，请问推理机采用正向推理还是反向推理更自然？若改问“能否确认这只待测动物是猎豹”，又该选哪种推理方向？
+
+<details class="exam-answer">
+<summary>先自己试一下，再展开看推导与解答</summary>
+
+**思路切入**：第一问紧扣“表达力 vs 算法可判定性（能否保证有限步终止）”；第二问紧扣“初始事实找未知结论（数据驱动）”与“固定目标验条件（目标驱动）”。
+
+**完整解答**：
+
+1. **OWL DL 优先于 OWL Full 的原因**：OWL Full 取消了对类、属性、个体界限的限制，虽然自由度最高，但导致底层逻辑丧失了**计算可判定性（Undecidable）**，任何通用推理机都无法保证对任意输入在有限时间内停机并给出完备正确的推理结果；而 OWL DL（及 OWL 2 DL）严格对应可判定描述逻辑（$\mathcal{SHOIN}(\mathbf{D})$ / $\mathcal{SROIQ}(\mathbf{D})$），在提供丰富本体公理（不相交、传递、基数限制等）的同时，数学上保证了 HermiT、Pellet 等推理机一定能在有限步内算出确定答案。
+2. **产生式推理方向选择**：
+   - 已知一批观测特征（有毛发、吃肉、黄褐、黑条纹）去推导它到底是什么动物（未知最终目标，可能是老虎），适合采用**正向推理（数据驱动，自底向上）**：由已知特征依次触发 `有毛发 -> 哺乳动物`、`吃肉 -> 食肉动物`，最终命中 `哺乳动物 ∧ 食肉动物 ∧ 黄褐 ∧ 黑条纹 -> 老虎`。
+   - 若预先锁定了待核实假设“确认它是不是猎豹”，适合采用**反向推理（目标驱动，自顶向下）**：从目标 `猎豹` 反向查规则前件，拆解出子目标 `暗斑点` 等逐一去事实库核验，一旦发现事实库里是“黑条纹”而非“暗斑点”，立刻剪枝返回否定结论，避免触发大量无关动物（如鸟类、鱼类）的冗余规则。
+
+**易错提醒**：正向推理与反向推理没有绝对优劣之分，答题时一定要把“数据驱动/自底向上”和“目标驱动/自顶向下”两组标准对应词写全。
+
+</details>
