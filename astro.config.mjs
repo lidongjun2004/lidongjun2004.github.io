@@ -589,6 +589,7 @@ const deletedCurriculumRedirects = {
   '/academics/curriculum/1-freshman/2-spring/基础物理学a/03-homework/01-gravity-paper': '/academics/curriculum/1-freshman/2-spring/基础物理学a',
   '/academics/curriculum/1-freshman/2-spring/基础物理学a/03-homework/02-earth-potential-paper': '/academics/curriculum/1-freshman/2-spring/基础物理学a',
   '/academics/curriculum/1-freshman/2-spring/基础物理学a/03-homework': '/academics/curriculum/1-freshman/2-spring/基础物理学a',
+  '/academics/curriculum/1-freshman/2-spring/基础物理学a/02-lessons/18-mechanics-summary': '/academics/curriculum/1-freshman/2-spring/基础物理学a/02-lessons/01-vectors-and-particle-kinematics',
   '/academics/curriculum/1-freshman/2-spring/工科数学分析下/01-past-exams/00-2020-2021-final': '/academics/curriculum/1-freshman/2-spring/工科数学分析下',
   '/academics/curriculum/1-freshman/2-spring/工科数学分析下/01-past-exams/01-2020-2021-midterm': '/academics/curriculum/1-freshman/2-spring/工科数学分析下',
   '/academics/curriculum/1-freshman/2-spring/工科数学分析下/01-past-exams/02-2019-2020-final': '/academics/curriculum/1-freshman/2-spring/工科数学分析下',
