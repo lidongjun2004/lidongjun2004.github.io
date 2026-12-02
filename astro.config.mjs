@@ -662,6 +662,7 @@ const deletedCurriculumRedirects = {
   '/academics/curriculum/2-sophomore/2-spring/信号与系统/01-past-exams/01-2020-spring-final-a': '/academics/curriculum/2-sophomore/2-spring/信号与系统',
   '/academics/curriculum/2-sophomore/2-spring/信号与系统/01-past-exams': '/academics/curriculum/2-sophomore/2-spring/信号与系统',
   '/academics/curriculum/2-sophomore/2-spring/信号与系统/03-homework': '/academics/curriculum/2-sophomore/2-spring/信号与系统',
+  '/academics/curriculum/2-sophomore/2-spring/信号与系统/02-lessons/14-signals-and-systems-summary': '/academics/curriculum/2-sophomore/2-spring/信号与系统/00-exam-cram',
   '/academics/curriculum/2-sophomore/2-spring/微分方程/01-past-exams/03-2018-2019-final': '/academics/curriculum/2-sophomore/2-spring/微分方程',
   '/academics/curriculum/2-sophomore/2-spring/微分方程/01-past-exams/04-2018-system-nine-a': '/academics/curriculum/2-sophomore/2-spring/微分方程',
   '/academics/curriculum/2-sophomore/2-spring/微分方程/01-past-exams/05-2015-2016-final': '/academics/curriculum/2-sophomore/2-spring/微分方程',
