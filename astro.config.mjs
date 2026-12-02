@@ -646,6 +646,7 @@ const deletedCurriculumRedirects = {
   '/academics/curriculum/2-sophomore/1-fall/抽象代数/03-homework': '/academics/curriculum/2-sophomore/1-fall/抽象代数',
   '/academics/curriculum/2-sophomore/1-fall/概率论/01-past-exams': '/academics/curriculum/2-sophomore/1-fall/概率论',
   '/academics/curriculum/2-sophomore/1-fall/概率论/03-homework': '/academics/curriculum/2-sophomore/1-fall/概率论',
+  '/academics/curriculum/2-sophomore/1-fall/概率论/02-lessons/10-probability-notes': '/academics/curriculum/2-sophomore/1-fall/概率论/00-exam-cram',
   '/academics/curriculum/2-sophomore/1-fall/计算机图形学/01-past-exams': '/academics/curriculum/2-sophomore/1-fall/计算机图形学',
   '/academics/curriculum/2-sophomore/1-fall/计算机图形学/03-homework': '/academics/curriculum/2-sophomore/1-fall/计算机图形学',
   '/academics/curriculum/2-sophomore/1-fall/认知基础/01-past-exams': '/academics/curriculum/2-sophomore/1-fall/认知基础',
