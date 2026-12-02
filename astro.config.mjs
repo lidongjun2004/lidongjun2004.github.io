@@ -617,6 +617,7 @@ const deletedCurriculumRedirects = {
   '/academics/curriculum/1-freshman/2-spring/数据结构与程序设计/03-homework/08-code-similarity-project': '/academics/curriculum/1-freshman/2-spring/数据结构与程序设计',
   '/academics/curriculum/1-freshman/2-spring/数据结构与程序设计/03-homework/09-code-similarity-detection': '/academics/curriculum/1-freshman/2-spring/数据结构与程序设计',
   '/academics/curriculum/1-freshman/2-spring/数据结构与程序设计/03-homework': '/academics/curriculum/1-freshman/2-spring/数据结构与程序设计',
+  '/academics/curriculum/1-freshman/2-spring/数据结构与程序设计/02-lessons/13-data-structures-outline': '/academics/curriculum/1-freshman/2-spring/数据结构与程序设计/00-exam-cram',
   '/academics/curriculum/1-freshman/2-spring/电子设计基础训练/01-past-exams': '/academics/curriculum/1-freshman/2-spring/电子设计基础训练',
   '/academics/curriculum/1-freshman/2-spring/电子设计基础训练/03-homework/02-led-blink': '/academics/curriculum/1-freshman/2-spring/电子设计基础训练',
   '/academics/curriculum/1-freshman/2-spring/电子设计基础训练/03-homework/03-serial-input': '/academics/curriculum/1-freshman/2-spring/电子设计基础训练',
