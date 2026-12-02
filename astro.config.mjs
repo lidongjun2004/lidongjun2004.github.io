@@ -563,6 +563,7 @@ const deletedCurriculumRedirects = {
   '/academics/curriculum/1-freshman/1-fall/程序设计基础/03-homework/08-course-reflection': '/academics/curriculum/1-freshman/1-fall/程序设计基础',
   '/academics/curriculum/1-freshman/1-fall/程序设计基础/03-homework': '/academics/curriculum/1-freshman/1-fall/程序设计基础',
   '/academics/curriculum/1-freshman/1-fall/走进软件/01-past-exams': '/academics/curriculum/1-freshman/1-fall/走进软件',
+  '/academics/curriculum/1-freshman/1-fall/走进软件/02-lessons/05-course-assessment': '/academics/curriculum/1-freshman/1-fall/走进软件/00-exam-cram',
   '/academics/curriculum/1-freshman/1-fall/走进软件/03-homework/01-theory-reflection': '/academics/curriculum/1-freshman/1-fall/走进软件',
   '/academics/curriculum/1-freshman/1-fall/走进软件/03-homework/02-personal-website': '/academics/curriculum/1-freshman/1-fall/走进软件',
   '/academics/curriculum/1-freshman/1-fall/走进软件/03-homework/03-group-website': '/academics/curriculum/1-freshman/1-fall/走进软件',
