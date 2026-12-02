@@ -634,6 +634,7 @@ const deletedCurriculumRedirects = {
   '/academics/curriculum/1-freshman/2-spring/离散数学/01-past-exams/05-2012-2013-final': '/academics/curriculum/1-freshman/2-spring/离散数学',
   '/academics/curriculum/1-freshman/2-spring/离散数学/01-past-exams': '/academics/curriculum/1-freshman/2-spring/离散数学',
   '/academics/curriculum/1-freshman/2-spring/离散数学/03-homework': '/academics/curriculum/1-freshman/2-spring/离散数学',
+  '/academics/curriculum/1-freshman/2-spring/离散数学/02-lessons/11-mathematical-logic-summary': '/academics/curriculum/1-freshman/2-spring/离散数学/00-exam-cram',
   '/academics/curriculum/2-sophomore/1-fall/基础物理学a2/01-past-exams': '/academics/curriculum/2-sophomore/1-fall/基础物理学a2',
   '/academics/curriculum/2-sophomore/1-fall/基础物理学a2/03-homework/04-course-paper-clausius-inequality': '/academics/curriculum/2-sophomore/1-fall/基础物理学a2',
   '/academics/curriculum/2-sophomore/1-fall/基础物理学a2/03-homework': '/academics/curriculum/2-sophomore/1-fall/基础物理学a2',
