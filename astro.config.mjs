@@ -674,6 +674,7 @@ const deletedCurriculumRedirects = {
   '/academics/curriculum/2-sophomore/2-spring/微分方程/01-past-exams/08-2006-2007-final': '/academics/curriculum/2-sophomore/2-spring/微分方程',
   '/academics/curriculum/2-sophomore/2-spring/微分方程/01-past-exams': '/academics/curriculum/2-sophomore/2-spring/微分方程',
   '/academics/curriculum/2-sophomore/2-spring/微分方程/03-homework': '/academics/curriculum/2-sophomore/2-spring/微分方程',
+  '/academics/curriculum/2-sophomore/2-spring/微分方程/02-lessons/18-differential-equations-notes': '/academics/curriculum/2-sophomore/2-spring/微分方程/00-exam-cram',
   '/academics/curriculum/2-sophomore/2-spring/数字电子技术基础/01-past-exams/00-2021-2022-spring-final-a': '/academics/curriculum/2-sophomore/2-spring/数字电子技术基础',
   '/academics/curriculum/2-sophomore/2-spring/数字电子技术基础/01-past-exams/01-2019-2020-spring-final-a': '/academics/curriculum/2-sophomore/2-spring/数字电子技术基础',
   '/academics/curriculum/2-sophomore/2-spring/数字电子技术基础/01-past-exams/02-2014-2015-spring-final-a': '/academics/curriculum/2-sophomore/2-spring/数字电子技术基础',
