@@ -1,446 +1,190 @@
 ---
 title: "速成 · 模式识别与机器视觉"
-description: "按课程上下两部分串起贝叶斯决策、MLE、SVM、PCA、K 均值，以及分类、分割、检测和视觉大模型"
+description: "一文贯通北航《模式识别与机器视觉》上下半场十三讲知识主线、跨章概念咬合对照、全书核心公式速查表与 2025–2026 春期末必考大题固定作答模板"
 date: 2026-08-22
-updated: 2026-08-23
-tags: ["数学"]
+updated: 2026-12-03
+tags: ["速成", "AI", "数学"]
 ---
 
-这门课正好分成上下两部分：上半段是传统模式识别，关心怎样从概率、间隔和投影中得到决策；下半段是机器视觉，关心怎样让网络从像素中学习表示，再完成分类、分割、检测和生成。
+北航大三春《模式识别与机器视觉》（闭卷期末占 $70\%$）由上下两个半场构成：上半场（第 1～6 讲）讲授**统计模式识别**，下半场（第 7～13 讲）讲授**深度学习与现代机器视觉**。
+
+整门课围绕同一条技术演进链展开：**如何跨越从高维底层像素到高层语义概念之间的鸿沟？** 考前冲刺时，先用全局脉络把十三讲串成整体，再逐表过完跨章易混概念、全书核心公式与北航 2025–2026 春真题固定作答步骤。
+
+---
+
+## 一、全课十三讲因果主线鸟瞰
+
+1. **概率已知时的理论天花板（第二讲 贝叶斯决策）**：已知先验 $P(\omega_i)$ 和类条件密度 $p(\mathbf{x} \mid \omega_i)$ 时，用贝叶斯公式反推后验 $P(\omega_i \mid \mathbf{x})$。代价对称选最大后验（最小错误率），代价不对称算条件风险选最小（最小风险）；多元正态下随协方差同异依次退化出欧氏距离超平面、马氏距离超平面与二次曲面。
+2. **从有限样本恢复分布或分簇（第三讲 密度估计与第六讲 聚类）**：现实中密度未知，若带标签且知函数形式，用 **MLE**（把 $\theta$ 当未知确定常数最大化似然；高斯方差分母 $N$ 有偏需 $N-1$ 修正，均匀分布看边界单调性）或**贝叶斯估计**（把 $\theta$ 当随机变量求后验）；若样本无标签，用 **K-Means**（硬分配交替优化）或 **GMM + EM**（软分配混合高斯）自动聚类。
+3. **绕开高维密度直接画界与降维（第一、四、五讲 判别函数、SVM 与 PCA/LDA）**：高维小样本下密度难估，改为直接求分界面：**感知机**迭代修正错分点但解不唯一；**SVM** 最大化几何间隔 $\frac{2}{\lVert\mathbf{w}\rVert}$，转拉格朗日对偶后由 **KKT 互补松弛**决定支持向量稀疏性，加**松弛变量 $\xi_n$ 与惩罚 $C$** 处理噪声，加**核技巧 $K(\mathbf{x}, \mathbf{z})$** 隐式升维处理非线性；或先用无监督 **PCA**（保最大方差/最小重构误差）与有监督 **LDA**（拉大类间压小类内）降维。
+4. **端到端特征学习骨干（第七、八讲 神经网络、CNN、ViT 与 Swin）**：**CNN** 靠局部连接、权重共享与池化消除全连接参数爆炸，经 VGG 小核堆叠与 **ResNet 残差连接**克服深层退化；**Transformer** 靠缩放点积自注意力 $\operatorname{softmax}(\mathbf{Q}\mathbf{K}^{\mathsf{T}}/\sqrt{d_k})\mathbf{V}$ 全局并行建模；**ViT** 把图切成 $16 \times 16$ Patch 序列送入 Encoder（弱归纳偏置、依赖大数据）；**Swin Transformer** 引入 Patch Merging 多尺度金字塔与 **W-MSA / SW-MSA 移位窗口交替**将复杂度降回线性 $O(HW)$。
+5. **像素级与实例级密集视觉任务（第九、十讲 图像分割与目标检测）**：
+   - **分割**：区分语义/实例/全景分割与 **mIoU**，掌握 FCN、U-Net（通道拼接跳跃连接）、DeepLab（空洞卷积）、Mask R-CNN（RoI Align 双线性插值），以及基于三组件与 SA-1B 数据引擎实现零样本提示分割的 **SAM**；
+   - **检测**：掌握 **IoU、NMS 与 mAP**；两阶段从 R-CNN 经 Fast R-CNN（共享卷积 + RoI Pooling）演进至 **Faster R-CNN（Anchor + RPN 取代 Selective Search）**；单阶段 **YOLO v1/v2** 划 $7 \times 7$ 网格直接回归；**DETR** 用 Object Queries 与匈牙利一对一匹配消除 NMS。
+6. **深度生成与跨模态视觉大模型（第十一、十二、十三讲 GAN、Diffusion、CLIP 与 PEFT）**：
+   - **生成模型**：**GAN** 双网极小极大博弈一步采样快，但流形不重叠时 JS 散度饱和易梯度消失与模式崩塌；**DDPM 扩散模型**分千步前向加噪与 U-Net 逆向预测噪声，训练稳定、质量与多样性优但采样慢（借 DDIM 与 Stable Diffusion 隐空间加速）；
+   - **视觉大模型**：**对比学习（InfoNCE）**借数据增强无标注学表征；**CLIP** 在 4 亿图文对上对齐双塔空间实现开放词表 **Zero-Shot 分类**；下游适配采用冻结主干的 **PEFT（Prompt Tuning / Adapter / LoRA 零延迟低秩合并）**。
+
+---
+
+## 二、跨章高频易混概念一对一咬合表
+
+| 对比组 | 前者核心要点 | 后者核心要点 | 考场一句话判据 |
+| --- | --- | --- | --- |
+| **监督 vs 无监督学习** | 样本带真实标签 $(\mathbf{x}_n, y_n)$（如 SVM、LDA、CNN） | 样本无标签只有 $\mathbf{x}_n$（如 K-Means、GMM、PCA） | 看训练阶段是否使用目标标签 $y$ |
+| **最小错误率 vs 最小风险** | 选最大后验 $\arg\max_i P(\omega_i \mid \mathbf{x})$（0-1 损失特例） | 选最小条件风险 $\arg\min_i \sum_j \lambda_{ij}P(\omega_j \mid \mathbf{x})$ | 误判代价不对称必用最小风险，边界向低代价侧推移 |
+| **MLE vs 贝叶斯参数估计** | 把参数 $\theta$ 看作**未知确定常数**，不设先验 | 把 $\theta$ 看作**随机变量**，设先验 $p(\theta)$ 求后验均值/分布 | 选择题问 MLE 中 $\theta$ 性质，必选“未知确定常数” |
+| **PCA vs LDA（Fisher）** | **无监督**，最大化投影方差 $\mathbf{u}^{\mathsf{T}}\mathbf{S}\mathbf{u}$（保主要信息） | **有监督**，最大化 $\frac{\mathbf{w}^{\mathsf{T}}\mathbf{S}_b\mathbf{w}}{\mathbf{w}^{\mathsf{T}}\mathbf{S}_w\mathbf{w}}$（类间大类内小，至多 $C-1$ 维） | PCA 投影后不同类可能混叠；LDA 专为分类可分服务 |
+| **K-Means vs GMM-EM** | 欧氏距离**硬分配** $r_{nk} \in \{0, 1\}$，默认同半径球形簇 | 后验概率**软分配** $\gamma(z_{nk}) \in [0, 1]$，可拟合倾斜椭球簇 | K-Means 是 GMM 在 $\boldsymbol{\Sigma}_k = \epsilon\mathbf{I}\ (\epsilon \to 0^+)$ 下的硬分配特例 |
+| **CNN vs ViT vs Swin** | CNN 强归纳偏置（局部性 + 平移等变），小样本稳 | ViT 切 $16\times 16$ 全局注意力，弱先验吃大数据，$O(N^2)$ 单尺度 | Swin 靠 Patch Merging 金字塔 + **W-MSA/SW-MSA 交替**实现 $O(N)$ 多尺度 |
+| **语义 vs 实例 vs 全景分割** | 语义：全像素标类别，**同类不分个体**（含背景） | 实例：**只管前景可数物体**，同类严格分个体 | 全景 $=$ 语义 $+$ 实例（全图每像素兼具语义类与实例 ID） |
+| **RoI Pooling vs RoI Align** | 两次坐标四舍五入**取整量化**，引发像素错位 | 保留浮点坐标 + **双线性插值**采样，消除量化错位 | 实例分割像素级掩码依赖 RoI Align 精确对齐 |
+| **Fast vs Faster vs YOLO vs DETR** | Fast 仍靠 CPU Selective Search；**Faster 用 RPN 提候选框**（两阶段，准而偏慢） | **YOLO** 划网格单次前向直接回归框与类（单阶段，快） | **DETR** 用 Object Queries + 匈牙利一对一匹配，省去 Anchor 与 NMS |
+| **判别模型 vs 生成模型** | 学条件概率 $P(y \mid \mathbf{x})$ 或分类边界（SVM、逻辑回归、ResNet） | 学数据分布 $p(\mathbf{x})$ 并采样生成新样本（VAE、Flow、GAN、Diffusion） | 判别负责预测标签，生成负责合成样本 |
+| **Adapter vs LoRA（PEFT）** | Transformer 层内**串联**瓶颈模块，**增加推理延迟** | 权重旁**并联**低秩乘积 $\Delta\mathbf{W} = \mathbf{B}\mathbf{A}$，合并回 $\mathbf{W}_0$ **零推理延迟** | 均冻结大模型主干训练 $<1\%$ 参数，LoRA 可重参数化合并 |
+
+---
+
+## 三、全书核心公式与判据速查手册
+
+### 1. 上半场：统计模式识别核心公式表
+
+| 模块 | 考点名称 | 核心公式与判据 |
+| --- | --- | --- |
+| **线性判别** | 点到超平面距离 / 感知机准则 | $r = \dfrac{\mathbf{w}^{\mathsf{T}}\mathbf{x} + w_0}{\lVert \mathbf{w} \rVert}$；感知机准则 $J_p(\mathbf{a}) = \sum_{\mathbf{y}\in\mathcal{Y}_k}(-\mathbf{a}^{\mathsf{T}}\mathbf{y})$，更新 $\mathbf{a} \leftarrow \mathbf{a} + \eta\sum_{\mathbf{y}\in\mathcal{Y}_k}\mathbf{y}$ |
+| **贝叶斯决策** | 后验概率与似然比阈值 | $P(\omega_i \mid \mathbf{x}) = \dfrac{p(\mathbf{x} \mid \omega_i)P(\omega_i)}{\sum_j p(\mathbf{x} \mid \omega_j)P(\omega_j)}$；最小风险似然比 $\dfrac{p(\mathbf{x} \mid \omega_1)}{p(\mathbf{x} \mid \omega_2)} \gtrless \dfrac{P(\omega_2)}{P(\omega_1)}\cdot\dfrac{\lambda_{12}-\lambda_{22}}{\lambda_{21}-\lambda_{11}}$ |
+| **贝叶斯决策** | 条件风险与多元正态判别函数 | $R(\alpha_i \mid \mathbf{x}) = \sum_{j=1}^c \lambda_{ij}P(\omega_j \mid \mathbf{x})$（取 $\min_i$）；正态 $g_i(\mathbf{x}) = -\tfrac{1}{2}(\mathbf{x}-\boldsymbol{\mu}_i)^{\mathsf{T}}\boldsymbol{\Sigma}_i^{-1}(\mathbf{x}-\boldsymbol{\mu}_i) - \tfrac{1}{2}\ln\lvert\boldsymbol{\Sigma}_i\rvert + \ln P(\omega_i)$（$\boldsymbol{\Sigma}_i=\sigma^2\mathbf{I}$ 欧氏超平面，$\boldsymbol{\Sigma}_i=\boldsymbol{\Sigma}$ 马氏超平面，$\boldsymbol{\Sigma}_i$ 不等二次曲面） |
+| **密度估计** | 常考分布 MLE 汇总 | 正态 $\hat{\mu} = \bar{x},\; \hat{\sigma}_{\mathrm{MLE}}^2 = \frac{1}{N}\sum(x_k-\bar{x})^2$（**有偏**，$E[\hat{\sigma}^2]=\frac{N-1}{N}\sigma^2$，无偏 $s^2$ 分母为 $N-1$）；**指数 $\hat{\lambda} = \frac{1}{\bar{x}}$**；泊松 $\hat{\lambda} = \bar{x}$；伯努利 $\hat{p} = \frac{k}{N}$；**均匀 $U(0,\theta)$ 为 $\hat{\theta} = \max_k x_k$**（禁求导） |
+| **SVM** | 硬间隔与软间隔原问题 | 硬：$\min_{\mathbf{w},b} \frac{1}{2}\lVert\mathbf{w}\rVert^2 \text{ s.t. } t_n(\mathbf{w}^{\mathsf{T}}\mathbf{x}_n+b)\ge 1$；软：$\min \frac{1}{2}\lVert\mathbf{w}\rVert^2 + C\sum_{n=1}^N \xi_n \text{ s.t. } t_n(\mathbf{w}^{\mathsf{T}}\mathbf{x}_n+b)\ge 1-\xi_n,\; \xi_n\ge 0$ |
+| **SVM** | 对偶问题、KKT 与核技巧 | $\max_{\mathbf{a}} \sum_n a_n - \frac{1}{2}\sum_n\sum_m a_n a_m t_n t_m K(\mathbf{x}_n,\mathbf{x}_m)$，s.t. $0 \le a_n \le C$，$\sum_n a_n t_n = 0$；$\mathbf{w}^* = \sum_n a_n^* t_n \mathbf{x}_n$；支持向量 $a_n > 0$（$0 < a_n < C \Rightarrow \xi_n = 0$ 在边界；$a_n=C \Rightarrow \xi_n>0$ 越界） |
+| **降维与聚类** | PCA / Fisher LDA / K-Means | PCA：$\mathbf{S}\mathbf{u}_i = \lambda_i\mathbf{u}_i$，失真度 $J = \sum_{i=M+1}^D \lambda_i$；LDA：$J_F(\mathbf{w}) = \dfrac{\mathbf{w}^{\mathsf{T}}\mathbf{S}_b\mathbf{w}}{\mathbf{w}^{\mathsf{T}}\mathbf{S}_w\mathbf{w}}$，最优方向 $\mathbf{w}^* \propto \mathbf{S}_w^{-1}(\mathbf{m}_1 - \mathbf{m}_2)$；K-Means：$J = \sum_n\sum_k r_{nk}\lVert\mathbf{x}_n-\boldsymbol{\mu}_k\rVert^2$，质心 $\boldsymbol{\mu}_k = \frac{\sum_n r_{nk}\mathbf{x}_n}{\sum_n r_{nk}}$ |
 
-我按这个顺序压缩了全课。上半段以模式识别复习课件为准，保留能直接用于计算的公式；下半段按韦星星的期末 PPT 展开。目录里的 2025 年前人回忆只用于提醒哪些计算容易遗漏，我没有把它当作原卷，也没有据此推断考频。
+### 2. 下半场：深度机器视觉核心公式表
 
-使用时先读每节开头的主线，再遮住例子自己算一遍。卡在推导细节时，再回到对应讲次。
+| 模块 | 考点名称 | 核心公式与维度算账 |
+| --- | --- | --- |
+| **CNN** | 输出尺寸、参数量、空洞与感受野 | $H_{\mathrm{out}} = \left\lfloor\dfrac{H + 2P - K}{S}\right\rfloor + 1$；参数量 $(K_h K_w C_{\mathrm{in}} + 1)C_{\mathrm{out}}$（池化参数为 $0$）；空洞等效核 $K' = K + (K-1)(D-1)$；感受野 $RF_l = RF_{l-1} + (K_l - 1)\prod_{i=1}^{l-1}S_i$ |
+| **Transformer** | QKV 与缩放点积自注意力 | $\mathbf{Q}=\mathbf{X}\mathbf{W}_Q,\; \mathbf{K}=\mathbf{X}\mathbf{W}_K,\; \mathbf{V}=\mathbf{X}\mathbf{W}_V$；$\operatorname{Attention}(\mathbf{Q},\mathbf{K},\mathbf{V}) = \operatorname{softmax}\!\left(\dfrac{\mathbf{Q}\mathbf{K}^{\mathsf{T}}}{\sqrt{d_k}}\right)\mathbf{V}$（除以 $\sqrt{d_k}$ 防止点积过大推入 Softmax 梯度消失饱和区） |
+| **ViT / Swin** | Token 数与窗口复杂度 | ViT：$N = \frac{H}{P}\times\frac{W}{P}$（$224/16 \Rightarrow 196$，加 `[CLS]` 共 **$197 \times 768$**）；Swin：$4\times 4$ 切块 + Patch Merging（空间减半通道翻倍），$\Omega(\text{W-MSA}) = 4hwC^2 + 2M^2hwC$（线性 $O(hw)$），加相对位置偏置 $+\mathbf{B}$ |
+| **分割与检测** | IoU / Precision / Recall / YOLO | $\operatorname{IoU} = \dfrac{\lvert A \cap B \rvert}{\lvert A \cup B \rvert}$；$\text{Precision} = \dfrac{TP}{TP+FP}$（准），$\text{Recall} = \dfrac{TP}{TP+FN}$（全），AP 为单类 PR 面积，mAP 为各类均值；YOLO v1 输出 $S \times S \times (B\times 5 + C) = 7 \times 7 \times 30$，$\text{Conf} = \Pr(\text{Obj})\times\operatorname{IoU}$ |
+| **GAN** | 极小极大目标与最优判别器 | $\min_G \max_D V = \mathbb{E}_{p_{\text{data}}}[\ln D(\mathbf{x})] + \mathbb{E}_{p_{\mathbf{z}}}[\ln(1-D(G(\mathbf{z})))]$；$D_G^*(\mathbf{x}) = \dfrac{p_{\text{data}}(\mathbf{x})}{p_{\text{data}}(\mathbf{x})+p_g(\mathbf{x})}$；化简 $C(G) = -\ln 4 + 2\operatorname{JSD}(p_{\text{data}} \parallel p_g)$，收敛时 $p_g=p_{\text{data}}, D^*=\frac{1}{2}$ |
+| **Diffusion** | DDPM 前向单步、一步跳与损失 | $q(\mathbf{x}_t \mid \mathbf{x}_{t-1}) = \mathcal{N}(\sqrt{1-\beta_t}\mathbf{x}_{t-1}, \beta_t\mathbf{I})$；一步到位 $\mathbf{x}_t = \sqrt{\bar{\alpha}_t}\mathbf{x}_0 + \sqrt{1-\bar{\alpha}_t}\boldsymbol{\epsilon}$；噪声预测损失 $\mathcal{L}_{\text{simple}} = \mathbb{E}\bigl[\lVert \boldsymbol{\epsilon} - \boldsymbol{\epsilon}_\theta(\mathbf{x}_t, t) \rVert^2\bigr]$ |
+| **大模型** | InfoNCE 与 LoRA 低秩更新 | $\mathcal{L}_{\text{InfoNCE}} = -\frac{1}{N}\sum_{i=1}^N \ln\dfrac{\exp(\mathbf{q}_i\cdot\mathbf{k}_i^+/\tau)}{\sum_{j=1}^N \exp(\mathbf{q}_i\cdot\mathbf{k}_j/\tau)}$；LoRA：$\mathbf{h} = \mathbf{W}_0\mathbf{x} + \frac{\alpha}{r}\mathbf{B}\mathbf{A}\mathbf{x}$（$\mathbf{B}\in\mathbb{R}^{d\times r}$ 零初始化，$\mathbf{A}\in\mathbb{R}^{r\times k}$ 随机初始化，参数量 $(d+k)r$） |
 
-一套完整的模式识别系统通常按“信息获取 → 预处理 → 特征选择或提取 → 分类器训练 → 对新样本决策”运行。后面的贝叶斯、SVM、PCA 和 K 均值，分别落在分类、特征处理或无监督组织数据的环节。
+---
 
-## 一、贝叶斯决策
+## 四、北航 2025–2026 春期末必考题型固定作答模板与避坑红线
 
-**贝叶斯公式**：
+### 1. 五大主观解答题考场采分清单
 
-$$P(\omega_i \mid \mathbf{x}) = \frac{p(\mathbf{x} \mid \omega_i)P(\omega_i)}{p(\mathbf{x})}, \qquad p(\mathbf{x}) = \sum_j p(\mathbf{x}\mid\omega_j)P(\omega_j)$$
+- **母题一：贝叶斯最小错误率 vs 最小风险与边界移动（2025 & 2026 连续考）**
+  - 第 1 步写全概率与贝叶斯后验公式，点明最小错误率选最大后验；
+  - 第 2 步写条件风险 $R(\alpha_i \mid \mathbf{x}) = \sum_j \lambda_{ij}P(\omega_j \mid \mathbf{x})$，点明选**最小**风险，且 **0-1 损失下最小风险等价退化为最小错误率**；
+  - 第 3 步答边界移动方向：先验变大或漏判代价更高的那一类**扩大判决区域**，分界线向对立类别一侧推移。
+- **母题二：SVM 原理、软间隔参数 $C$ 与支持向量性质（2025 & 2026 连续考）**
+  - 第 1 步写硬间隔凸二次规划 $\min_{\mathbf{w},b}\frac{1}{2}\lVert\mathbf{w}\rVert^2 \text{ s.t. } t_n(\mathbf{w}^{\mathsf{T}}\mathbf{x}_n+b)\ge 1$；
+  - 第 2 步写软间隔松弛变量 $\xi_n \ge 0$、约束 $\ge 1 - \xi_n$ 与惩罚项 $+ C\sum_n \xi_n$，解释 **$C$ 大重罚违规、间隔窄易过拟合；$C$ 小容忍违规、间隔宽泛化好**；
+  - 第 3 步由 $\mathbf{w}^* = \sum_n a_n^* t_n \mathbf{x}_n$ 与 KKT 互补松弛指出：仅 $a_n^* > 0$ 的支持向量参与构成超平面，非支持向量 $a_n^* = 0$，**删掉全部非支持向量后最优分类面不变**。
+- **母题三：目标检测单/两阶段对比、IoU 与 NMS 完整流程（2025 & 2026 连续考）**
+  - 第 1 步对比两阶段（先由 RPN/SS 提候选框再分类回归，准确率高、速度相对慢）与单阶段（YOLO 直接在特征图密集回归框与类，速度快适合实时）；
+  - 第 2 步写 $\operatorname{IoU} = \frac{\text{交集面积}}{\text{并集面积}}$（手算用 $A + B - A \cap B$ 做分母）；
+  - 第 3 步按“**同类别框按置信度降序排 $\to$ 保留最高分框 $\to$ 删去与它 IoU 超过阈值的其余框 $\to$ 对剩余框重复直至为空**”叙述 NMS。
+- **母题四：Self-Attention 公式、$\sqrt{d_k}$ 作用与 ViT 图像序列化流程（2025 & 2026 连续考）**
+  - 第 1 步写 $\mathbf{Q}=\mathbf{X}\mathbf{W}_Q, \mathbf{K}=\mathbf{X}\mathbf{W}_K, \mathbf{V}=\mathbf{X}\mathbf{W}_V$ 与缩放点积注意力公式；
+  - 第 2 步答 $\sqrt{d_k}$ 防止高维点积过大把 Softmax 推向梯度极小的饱和区导致**梯度消失**；
+  - 第 3 步按“**切固定大小 Patch 展平 $\to$ 线性投影为 Token $\to$ 拼接可学习 `[CLS]` Token $\to$ 加位置编码 $\to$ 送入 Transformer Encoder $\to$ 取 `[CLS]` 输出经 MLP 头分类**”六步写清 ViT。
+- **母题五：GAN 与 Diffusion 生成模型四维对比（2026 压轴原题）**
+  - 先写相同点（均为从随机噪声生成样本的生成模型），再从**机制（对抗一步生成 vs 前向加噪+反向去噪多步迭代）、训练稳定性（不稳定易梯度消失 vs 稳定预测噪声）、采样速度（单步快 vs 多步慢）、质量与多样性（锐利但易模式崩塌缺多样性 vs 高质量高多样性）**逐条对比。
 
-**最小错误率**：选后验最大的类。等价于选 $p(\mathbf{x}\mid\omega_i)P(\omega_i)$ 最大（分母相同可省）。
+### 2. 考场十大高频错点排雷
 
-**最小错误率似然比阈值**（注意比值方向）：
+1. 算完最小风险 $R(\alpha_1 \mid \mathbf{x})$ 和 $R(\alpha_2 \mid \mathbf{x})$ 误挑大的——**风险必须选最小（$\arg\min$）**。
+2. 多元正态异协方差 $\boldsymbol{\Sigma}_1 \ne \boldsymbol{\Sigma}_2$ 时漏写行列式项 $-\frac{1}{2}\ln\lvert\boldsymbol{\Sigma}_i\rvert$。
+3. 均匀分布 $U(0, \theta)$ 盲目求导——定义域含参不能求导，答案是 $\max_k x_k$；指数分布 $\lambda e^{-\lambda x}$ 的 MLE 是倒数 $\frac{1}{\bar{x}}$。
+4. 正态分布 MLE 方差分母是 **$N$（有偏偏小）**，修正后的无偏样本方差 $s^2$ 分母才是 $N-1$。
+5. **Fast R-CNN 仍用 Selective Search，Faster R-CNN 才有 RPN**，且 RPN 只做前景/背景二分类。
+6. 算 IoU 误拿单框面积当并集；算检测 AP 时同一真值框的第二个重复框必须判为 **FP** 而非 TP。
+7. YOLO v1 的 $7 \times 7 \times 30$ 中，$20$ 个类别概率是**每格共享 1 组**，而非每框一组。
+8. CNN 空洞卷积膨胀率 $D=2$ 的 $3 \times 3$ 核等效视野为 $5 \times 5$，但**可学习参数仍是 $3 \times 3 = 9$ 个**（池化参数为 $0$）。
+9. DDPM 一步采样公式是 **$\sqrt{\bar{\alpha}_t}\mathbf{x}_0 + \sqrt{1 - \bar{\alpha}_t}\boldsymbol{\epsilon}$**，两个系数均带平方根号。
+10. LoRA 初始化必须**一个高斯随机初始化（$\mathbf{A}$）、一个全零初始化（$\mathbf{B}$）**，不可同时置零。
 
-$$l(\mathbf{x}) = \frac{p(\mathbf{x}\mid\omega_1)}{p(\mathbf{x}\mid\omega_2)} > \frac{P(\omega_2)}{P(\omega_1)} \implies \text{判 } \omega_1$$
+---
 
-记法：似然比是「1 比 2」，阈值先验是「2 比 1」，**上下颠倒**。
+## 五、考前跨章节串联自测实战题
 
-**最小风险三步法**：
+**跨章自测 1（第三讲 MLE + 第二讲 最小风险贝叶斯决策串联计算）**：某零件探伤系统中，合格品 $\omega_1$ 先验 $P(\omega_1) = 0.8$，次品 $\omega_2$ 先验 $P(\omega_2) = 0.2$。两类特征 $x \ge 0$ 均服从指数分布 $p(x \mid \omega_i) = \lambda_i e^{-\lambda_i x}\ (i=1,2)$。抽检 $4$ 件合格品测得样本 $\{1, 2, 2, 3\}$，抽检 $4$ 件次品测得样本 $\{0.5, 1, 1, 1.5\}$。（1）用最大似然估计分别求出 $\hat{\lambda}_1$ 与 $\hat{\lambda}_2$；（2）将估计值作为真实密度，设合格品误报损失 $\lambda_{21} = 1$，次品漏报损失 $\lambda_{12} = 8$，判对损失均为 $0$。测得新零件读数 $x = 2\ln 2$，分别求最小错误率判决与最小风险判决结果。
 
-1. 算后验 $P(\omega_j\mid\mathbf{x})$；
-2. 算每个决策的条件风险 $R(\alpha_i\mid\mathbf{x}) = \sum_j \lambda_{ij}\,P(\omega_j\mid\mathbf{x})$；
-3. 取风险最小的决策。
+<details class="exam-answer">
+<summary>先自己试一下，再展开看推导与解答</summary>
 
-> 易错点：损失下标 $\lambda_{ij}$ = 真实为 $\omega_j$、却判成 $\alpha_i$ 的损失。算 $R(\alpha_1\mid\mathbf{x})$ 时用第一行 $\lambda_{11},\lambda_{12}$ 配后验。
+**思路切入**：第（1）问用指数分布 MLE $\hat{\lambda} = 1 / \bar{x}$；第（2）问注意在 $x = 2\ln 2$ 处 $e^{-0.5 x} = 0.5$、$e^{-x} = 0.25$，全部化为精确分数。
 
-**最小风险两类似然比阈值**（带损失因子，容易写错）：
+**完整解答**：
 
-$$\frac{p(\mathbf{x}\mid\omega_1)}{p(\mathbf{x}\mid\omega_2)} > \frac{P(\omega_2)}{P(\omega_1)}\cdot\frac{\lambda_{12}-\lambda_{22}}{\lambda_{21}-\lambda_{11}} \implies \text{判 } \omega_1$$
+1. **求两类 MLE 参数**：
+   - $\bar{x}_1 = \frac{1 + 2 + 2 + 3}{4} = 2 \implies \hat{\lambda}_1 = \mathbf{0.5}$；
+   - $\bar{x}_2 = \frac{0.5 + 1 + 1 + 1.5}{4} = 1 \implies \hat{\lambda}_2 = \mathbf{1.0}$。
+2. **代入 $x = 2\ln 2$ 求后验概率**：
+   - $p(x \mid \omega_1) = 0.5 e^{-\ln 2} = 0.25$，$p(x \mid \omega_2) = 1.0 e^{-2\ln 2} = 0.25$；
+   - $p(x) = 0.25 \times 0.8 + 0.25 \times 0.2 = 0.25 \implies P(\omega_1 \mid x) = \mathbf{0.80},\; P(\omega_2 \mid x) = \mathbf{0.20}$。
+3. **两套准则判决**：
+   - **最小错误率**：$P(\omega_1 \mid x) = 0.80 > 0.20$，**判为合格品 $\omega_1$**；
+   - **最小风险**（$\alpha_1$ 判合格，$\alpha_2$ 判次品）：$R(\alpha_1 \mid x) = 8 \times 0.20 = 1.60$，$R(\alpha_2 \mid x) = 1 \times 0.80 = 0.80$；因 $0.80 < 1.60$，**反转判为次品 $\omega_2$**。
 
-**两者关系**：0-1 损失（$\lambda_{ii}=0,\lambda_{ij}=1$）下，最小风险**退化为**最小错误率。即最小错误率是最小风险的特例。
+**易错提醒**：漏检次品代价是误报的 $8$ 倍，最小风险准则主动收紧放行门槛保护高风险方向。
 
-一个很短的自测：若后验为 $(0.7,0.3)$，损失矩阵为
+</details>
 
-$$
-\boldsymbol\lambda=
-\begin{bmatrix}
-0&4\\
-1&0
-\end{bmatrix},
-$$
+**跨章自测 2（第五讲 PCA/LDA + 第四讲 SVM 串联分析）**：给定二维空间上两类样本：正类（$t=+1$）为 $\mathbf{x}_1 = (2, 0)^{\mathsf{T}}, \mathbf{x}_2 = (2, 4)^{\mathsf{T}}$；负类（$t=-1$）为 $\mathbf{x}_3 = (0, 0)^{\mathsf{T}}, \mathbf{x}_4 = (0, 4)^{\mathsf{T}}$。（1）将 4 个点合并用无监督 PCA 降到 1 维，求协方差矩阵 $\mathbf{S}$ 与第一主成分 $\mathbf{u}_1$，判断降维后能否训练出线性可分 SVM；（2）直接在原二维空间训练硬间隔线性 SVM，求最优超平面方程、总间隔宽度，并说明若新增 100 个满足 $x_1 > 5$ 的正类样本后超平面是否改变。
 
-则 $R(\alpha_1\mid\mathbf{x})=1.2$，$R(\alpha_2\mid\mathbf{x})=0.7$。最小错误率会选第一类，最小风险却会选第二个决策；差别来自错误代价不对称。
+<details class="exam-answer">
+<summary>先自己试一下，再展开看推导与解答</summary>
 
-## 二、最大似然估计（MLE）
+**思路切入**：先算总均值 $(1, 2)^{\mathsf{T}}$，比较水平方差 $1$ 与竖直方差 $4$；再到二维平面直接用几何对称性与 KKT 条件求解。
 
-一类 MLE 计算都按同一套顺序走：写联合似然 $L(\theta)$，取对数得到 $\ell(\theta)$，求导并令其为零，再检查参数范围和边界。独立样本让概率相乘，取对数后就变成求和。
+**完整解答**：
 
-常见结果如下：
+1. **无监督 PCA 降维后果**：总均值 $\bar{\mathbf{x}} = [1, 2]^{\mathsf{T}}$，总体协方差矩阵 $\mathbf{S} = \begin{pmatrix} 1 & 0 \\ 0 & 4 \end{pmatrix}$，最大特征值 $\lambda_1 = 4$ 对应第一主成分 $\mathbf{u}_1 = [0, 1]^{\mathsf{T}}$（竖直轴）。投影后正负两类均变为 $\{0, 4\}$ 完全重合，**线性不可分**（而有监督 LDA 会投影到水平轴 $[1, 0]^{\mathsf{T}}$ 完美分开）。
+2. **原二维空间硬间隔 SVM**：正类在 $x_1=2$、负类在 $x_1=0$，最优超平面为竖直中垂线 **$x_1 - 1 = 0$**（$\mathbf{w}^* = [1, 0]^{\mathsf{T}}, b^* = -1$），总间隔宽度为 $\frac{2}{\lVert\mathbf{w}^*\rVert} = \mathbf{2}$。新增满足 $x_1 > 5$ 的正类样本均满足 $t_n y(\mathbf{x}_n) > 4 > 1$，属非支持向量（$a_n^* = 0$），**最优超平面与间隔完全不变**。
 
-| 分布 | MLE | 备注 |
-|---|---|---|
-| 高斯 $\mu$ | $\hat\mu = \frac{1}{N}\sum x_i$ | 样本均值 |
-| 高斯 $\sigma^2$ | $\hat\sigma^2 = \frac{1}{N}\sum(x_i-\hat\mu)^2$ | **分母 $N$，有偏偏小** |
-| 伯努利 | $\hat p = k/N$ | 频率 |
-| 指数 $\lambda e^{-\lambda x}$ | $\hat\lambda = 1/\bar x$ | 均值倒数 |
-| 泊松 | $\hat\lambda = \bar x$ | 就是均值 |
-| 均匀 $U(0,\theta)$ | $\hat\theta = \max_i x_i$ | 驻点法无解，最优值在约束边界 |
+**易错提醒**：审题看清问的是单侧几何间隔 $1/\lVert\mathbf{w}^*\rVert = 1$ 还是两侧边界间的总间隔宽度 $2/\lVert\mathbf{w}^*\rVert = 2$。
 
-**均匀分布的约束**：似然 $\theta^{-N}$ 求导无零点。因为 $\theta^{-N}$ 递减，而参数又必须满足 $\theta\ge\max x_i$，所以 $\hat\theta=\max_i x_i$。
+</details>
 
-**有偏与无偏**：
+**跨章自测 3（第七讲 CNN + 第十讲 目标检测全链路手算）**：某单阶段检测器输入为 $224 \times 224 \times 3$，骨干网总下采样倍率为 $32$，数据集含 $C = 10$ 类，每格预测 $B = 2$ 个框并共享一组类别概率。（1）写出网络输出三维张量尺寸；（2）某测试图含 **$2$ 个真实行人** $G_1 = [0, 0, 10, 10],\; G_2 = [50, 50, 60, 60]$，初筛后剩 $3$ 个行人预测框：$P_1 = [0, 0, 10, 10](0.95)$、$P_2 = [2, 0, 12, 10](0.85)$、$P_3 = [20, 20, 30, 30](0.70)$。对比未执行 NMS 与执行 $\theta_{\text{NMS}} = 0.5$ 的 NMS 后各自的 Precision 与 Recall（TP 判定门槛 IoU $\ge 0.5$）。
 
-- 高斯方差 MLE **有偏、偏小**，$E[\hat\sigma^2] = \frac{N-1}{N}\sigma^2$；
-- 无偏修正用 $N-1$：$s^2 = \frac{1}{N-1}\sum(x_i-\bar x)^2$；
-- 用 $\bar x$ 代替真实均值 $\mu$ 会消耗 1 个自由度。
+<details class="exam-answer">
+<summary>先自己试一下，再展开看推导与解答</summary>
 
-**多维高斯**：$\hat{\boldsymbol\mu}$ = 样本均值；$\hat{\boldsymbol\Sigma} = \frac{1}{N}\sum(\mathbf{x}_k-\hat{\boldsymbol\mu})(\mathbf{x}_k-\hat{\boldsymbol\mu})^{\mathsf T}$。$\hat{\boldsymbol\mu}$ 与 $\Sigma$ 是否已知无关。
+**思路切入**：网格尺寸 $S = 224/32 = 7$；注意 $P_2$ 与 $G_1$ 的 $\operatorname{IoU} = \frac{80}{120} = \frac{2}{3} > 0.5$，在未跑 NMS 时因 $G_1$ 已被 $P_1$ 认领，$P_2$ 属于重复框应计为 FP。
 
-最小计算量的自测是样本 $\{1,2,3\}$：高斯均值 MLE 为 $2$，方差 MLE 为
+**完整解答**：
 
-$$
-\frac{(1-2)^2+(2-2)^2+(3-2)^2}{3}=\frac{2}{3}.
-$$
+1. **输出尺寸**：$S = 7$，每格通道 $2 \times 5 + 10 = 20$，输出形状为 **$7 \times 7 \times 20$**。
+2. **NMS 前后指标对比**：
+   - $\operatorname{IoU}(P_1, P_2) = \frac{8 \times 10}{100 + 100 - 80} = \frac{2}{3} \approx 0.667 > 0.5$；$P_3$ 与两真值框均不相交，$G_2$ 漏检；
+   - **未执行 NMS**：$P_1$ 为 TP，$P_2$（重复框）为 FP，$P_3$ 为 FP $\implies TP=1, FP=2, FN=1 \implies \text{Precision} = \mathbf{33.3\%},\; \text{Recall} = \mathbf{50.0\%}$；
+   - **执行 NMS 后**：$P_2$ 被 $P_1$ 抑制删除，保留 $\{P_1, P_3\}$ $\implies TP=1, FP=1, FN=1 \implies \text{Precision} = \mathbf{50.0\%},\; \text{Recall} = \mathbf{50.0\%}$（NMS 消除重复误检提升了精确率）。
 
-如果误写成除以 $N-1$，算到的是无偏样本方差，不是方差的 MLE。
+**易错提醒**：评测 mAP 时，同一个 Ground Truth 最多只能产生 $1$ 个 TP，后续重叠预测框全部计入 FP。
 
-## 三、SVM
+</details>
 
-令标签 $t_n\in\{+1,-1\}$，判别函数为 $f(\mathbf{x})=\mathbf{w}^{\mathsf T}\mathbf{x}+b$。符号 $t_nf(\mathbf{x}_n)$ 同时表示分类方向和离边界的程度：大于 0 表示分对，大于等于 1 表示还满足间隔要求。
+**跨章自测 4（第八讲 ViT/Swin + 第十二讲 Diffusion + 第十三讲 CLIP/LoRA 综合问答）**：针对由 CLIP 文本引导、U-Net 隐空间 Diffusion 生成并挂载 LoRA 微调的视觉生成系统，简答：（1）自注意力为什么要除以 $\sqrt{d_k}$？（2）Swin Transformer 相比 ViT 的两大核心改进是什么？（3）Diffusion 前向与反向过程分别做什么、哪个需要网络学习？（4）写出 LoRA 的前向公式、初始化方式以及零推理延迟的原因。
 
-线性可分时，硬间隔原问题是
+<details class="exam-answer">
+<summary>先自己试一下，再展开看推导与解答</summary>
 
-$$
-\min_{\mathbf{w},b}\frac{1}{2}\|\mathbf{w}\|^2
-\quad \text{s.t.}\quad
-t_n f(\mathbf{x}_n)\ge 1.
-$$
+**思路切入**：按各讲核心采分关键词分条作答。
 
-两条间隔边界间的宽度为 $2/\|\mathbf{w}\|$，单侧几何间隔为 $1/\|\mathbf{w}\|$。因此最大化间隔等价于最小化 $\frac12\|\mathbf{w}\|^2$。
+**完整解答**：
 
-对偶问题为
+1. **$\sqrt{d_k}$ 作用**：防止维度 $d_k$ 较大时点积方差过大，避免将 Softmax 推入极度尖锐的梯度消失饱和区。
+2. **Swin 两大改进**：① **分层多尺度金字塔**（$4\times 4$ 切块配合 **Patch Merging** 使空间减半、通道翻倍）；② **移位窗口注意力**（局部 **W-MSA** 将复杂度从二次方降为线性 $O(HW)$，并与 **SW-MSA 成对交替**实现跨窗连接）。
+3. **Diffusion 前反向过程**：前向过程按固定调度逐步加高斯噪声直至近似标准高斯噪声（无需学习）；反向过程从噪声逐步预测并去除噪声还原数据（由 U-Net 神经网络学习噪声预测器 $\boldsymbol{\epsilon}_\theta(\mathbf{x}_t, t)$）。
+4. **LoRA 要点**：前向 $\mathbf{h} = \mathbf{W}_0\mathbf{x} + \frac{\alpha}{r}\mathbf{B}\mathbf{A}\mathbf{x}$（冻结 $\mathbf{W}_0$）；**$\mathbf{A}$ 高斯随机初始化、$\mathbf{B}$ 全零初始化**（起步 $\Delta\mathbf{W}=\mathbf{0}$ 且梯度非零）；因旁路纯线性无激活函数，推理前可合并 $\mathbf{W}' = \mathbf{W}_0 + \frac{\alpha}{r}\mathbf{B}\mathbf{A}$，零额外延迟。
 
-$$
-\max_{\mathbf{a}}
-\sum_n a_n-
-\frac{1}{2}\sum_n\sum_m
-a_na_m t_nt_m\mathbf{x}_n^{\mathsf T}\mathbf{x}_m,
-$$
+**易错提醒**：答题时把缩写与核心机制配对写清，避免只写笼统结论。
 
-约束为 $a_n\ge0$ 与 $\sum_n a_nt_n=0$。由驻点条件得到
-
-$$\mathbf{w} = \sum_n a_n t_n \mathbf{x}_n, \qquad \sum_n a_n t_n = 0$$
-
-硬间隔的互补松弛条件是
-
-$$a_n\big(t_n f(\mathbf{x}_n)-1\big)=0$$
-
-- $a_n=0$：通常位于间隔之外，不影响最终超平面；
-- $a_n>0$：约束必须取等号，点位于间隔边界，是支持向量。
-
-少量样本的手算可以按四步完成：
-
-1. 用 $\sum_n a_n t_n=0$ 减少未知数；
-2. 写 $\mathbf{w}=\sum_n a_n t_n\mathbf{x}_n$；
-3. 对每个支持向量列 $t_n(\mathbf{w}^{\mathsf T}\mathbf{x}_n+b)=1$；
-4. 解方程组得 $a,\mathbf{w},b$；$b$ 可由支持向量反解（多个取平均）。
-
-线性不可分时引入松弛变量：
-
-$$
-\min_{\mathbf{w},b,\boldsymbol\xi}
-\frac12\|\mathbf{w}\|^2+C\sum_n\xi_n,
-\quad
-\text{s.t.}\quad
-t_nf(\mathbf{x}_n)\ge1-\xi_n,
-\quad \xi_n\ge0.
-$$
-
-软间隔的 KKT 条件除了可行性和驻点条件，还包括
-
-$$
-a_n\big[t_nf(\mathbf{x}_n)-1+\xi_n\big]=0,
-\qquad
-(C-a_n)\xi_n=0,
-\qquad
-0\le a_n\le C.
-$$
-
-- $C$ 大时对违规惩罚更重、正则化更弱；$C$ 小时允许更多违规、正则化更强。
-- $a_n=0$：通常在间隔外；
-- $0<a_n<C$：$\xi_n=0$ 且 $t_nf(\mathbf{x}_n)=1$，恰在间隔边界；
-- $a_n=C$：位于间隔内或被错分，也可能退化地落在边界上，不能只凭 $a_n=C$ 判断是否错分。
-
-核方法只替换内积，不必显式构造高维映射：
-
-$$
-f(\mathbf{x})=
-\sum_{n\in SV}a_nt_nK(\mathbf{x}_n,\mathbf{x})+b.
-$$
-
-常见的 RBF 核为 $K(\mathbf{x},\mathbf{z})=\exp(-\gamma\|\mathbf{x}-\mathbf{z}\|^2)$。核函数决定相似度，$C$ 控制间隔与训练误差的权衡，二者不要混在一起解释。
-
-## 四、PCA / LDA
-
-**协方差矩阵**：$\mathbf{S} = \frac{1}{N}\sum(\mathbf{x}_n-\bar{\mathbf{x}})(\mathbf{x}_n-\bar{\mathbf{x}})^{\mathsf T}$。
-
-**主成分的选择**：主成分 = $\mathbf{S}$ 的**最大特征值**对应的特征向量；投影后方差 = 该特征值 $\lambda$。降到 $M$ 维取前 $M$ 大。
-
-**失真度**（最小误差视角）：$J = \sum_{i=M+1}^{D}\lambda_i$ = 丢掉的特征值之和。
-
-**2×2 特征值计算步骤**：解 $\det(\mathbf{S}-\lambda\mathbf{I})=0$ → 得 $\lambda$ → 回代 $(\mathbf{S}-\lambda\mathbf{I})\mathbf{u}=0$ 求特征向量。
-
-**PCA 的局限**：只能寻找线性投影；把大方差方向当作主要信息，在低信噪比数据上可能选中噪声；只利用协方差等二阶统计量，可能忽略非线性或高阶结构。PCA 本身不要求数据服从高斯分布。
-
-**PCA vs LDA**：
-
-| | PCA | LDA |
-|---|---|---|
-| 目标 | 方差最大、保信息 | 类别分得最开 |
-| 标签 | **无监督** | **有监督** |
-
-- LDA = Fisher 判别；准则 $J_F(\mathbf{w}) = \dfrac{\mathbf{w}^{\mathsf T}S_b\mathbf{w}}{\mathbf{w}^{\mathsf T}S_w\mathbf{w}}$（类间/类内）；
-- 最优方向背：$\mathbf{w}^* = S_w^{-1}(\mathbf{m}_1-\mathbf{m}_2)$；
-- $S_b=(\mathbf{m}_1-\mathbf{m}_2)(\mathbf{m}_1-\mathbf{m}_2)^{\mathsf T}$，$S_w=S_1+S_2$。
-
-## 五、K 均值
-
-**准则函数**：$J = \sum_n\sum_k r_{nk}\|\mathbf{x}_n-\boldsymbol\mu_k\|^2$（硬分配 $r_{nk}\in\{0,1\}$）。
-
-**两步交替（对应 E/M）**：
-
-- E 步（分配）：每点归最近中心，$r_{nk}=1$ 当 $k=\arg\min_j\|\mathbf{x}_n-\boldsymbol\mu_j\|^2$；
-- M 步（更新）：$\boldsymbol\mu_k = \dfrac{\sum_n r_{nk}\mathbf{x}_n}{\sum_n r_{nk}}$ = 该类均值。
-
-**与 GMM/EM 的关系**：K 均值是**硬分配**；GMM+EM 通常是**软分配**。各高斯分量具有相同球形协方差和相同混合权重时，取硬分配会得到 K 均值式更新；也可以从共同协方差趋近于零的小方差极限理解两者关系。
-
-**肘部法则**：$J$-$K$ 曲线由陡变缓的拐点定 $K$。
-
-## 六、其他概念
-
-- **三大流派**：① 类条件密度（参数法 / 非参数法）② 判别函数（感知机/Fisher/SVM）③ 相似度。
-- **非参数估计三件套**：直方图、$k$ 近邻、Parzen（核）窗。
-- **监督 vs 非监督**：有没有标签 $y$。聚类是非监督。
-- **生成式 vs 判别式**：生成式建模 $p(\mathbf{x}\mid\omega)$（贝叶斯）；判别式直接学边界（SVM、Logistic）。
-- **一致最优 / 贝叶斯错误率**：贝叶斯决策逐点条件错误率 $P(e\mid\mathbf{x})=1-\max_i P(\omega_i\mid\mathbf{x})$ 最小，是错误率理论下界。
-
-## 七、CNN、图像描述与 Transformer
-
-CNN 利用三条图像先验：局部连接减少参数，权重共享让同一特征可以出现在不同位置，下采样逐步降低空间分辨率。卷积层学习局部特征，堆叠后感受野逐渐覆盖整个物体。
-
-对输入 $X$ 和卷积核 $K$，深度学习框架通常计算不翻转卷积核的互相关：
-
-$$
-Y(i,j)=\sum_m\sum_nX(i+m,j+n)K(m,n).
-$$
-
-例如
-
-$$
-X=
-\begin{bmatrix}
-1&2&0\\
-0&1&3\\
-2&1&1
-\end{bmatrix},
-\qquad
-K=
-\begin{bmatrix}
-1&0\\
-0&-1
-\end{bmatrix}.
-$$
-
-在步长 1、无填充时，左上角输出是 $1\times1+2\times0+0\times0+1\times(-1)=0$，完整输出为
-
-$$
-Y=
-\begin{bmatrix}
-0&-1\\
--1&0
-\end{bmatrix}.
-$$
-
-尺寸题分别计算高和宽：
-
-$$
-H_{out}=\left\lfloor\frac{H+2P-K_h}{S}\right\rfloor+1,
-\qquad
-W_{out}=\left\lfloor\frac{W+2P-K_w}{S}\right\rfloor+1.
-$$
-
-若有 $C_{in}$ 个输入通道和 $C_{out}$ 个卷积核，带偏置的参数量为
-
-$$
-(K_hK_wC_{in}+1)C_{out}.
-$$
-
-最大池化保留窗口最大值；转置卷积用于上采样；空洞卷积通过拉开采样位置扩大感受野。
-
-课件用图像描述任务把 CNN、RNN 和 Attention 连成一条线：
-
-$$
-\text{图像}
-\longrightarrow
-\text{CNN 空间特征 }z_1,\ldots,z_L
-\longrightarrow
-\text{Attention 上下文 }c_t
-\longrightarrow
-\text{RNN 逐词生成}.
-$$
-
-没有 Attention 时，CNN 特征常被压成固定初始状态，后续各词都依赖这份摘要。加入 Attention 后，每生成一个词都会重新选择图像区域：
-
-$$
-e_{t,i}=f_{att}(h_{t-1},z_i),
-\qquad
-\alpha_{t,i}=\frac{\exp(e_{t,i})}{\sum_j\exp(e_{t,j})},
-\qquad
-c_t=\sum_i\alpha_{t,i}z_i.
-$$
-
-因此生成“人”和“帽子”时可以查看不同区域。这里要说清的不是网络名字，而是 Attention 让每个时间步获得不同的上下文。
-
-Self-Attention 把同一序列同时映射成 Query、Key 和 Value：
-
-$$
-Q=XW_Q,\qquad K=XW_K,\qquad V=XW_V,
-$$
-
-$$
-\operatorname{Attention}(Q,K,V)
-=\operatorname{softmax}\left(\frac{QK^{\mathsf T}}{\sqrt{d_k}}\right)V.
-$$
-
-- Query 与 Key 计算匹配程度，得到的权重再对 Value 求和；
-- $\sqrt{d_k}$ 防止点积随维度变大而让 softmax 过早饱和；
-- 多头注意力在不同表示子空间中并行建模关系；
-- Self-Attention 本身没有顺序概念，需要位置编码；
-- RNN 必须按时间步顺序计算，Transformer 可以并行并直接连接远距离位置。
-
-## 八、ViT、Swin 与 SAM
-
-ViT 把图像切成互不重叠的 patch，展平后线性投影成 token，再加入位置编码与 `[CLS]` token，送入 Transformer Encoder，最后用 `[CLS]` 表示分类。
-
-Patch 数量：
-
-$$
-N=\frac{H}{P}\frac{W}{P}.
-$$
-
-标准全局注意力对 token 数 $N$ 的主要复杂度是 $O(N^2)$。Swin 用分层结构、Patch Merging、窗口注意力 W-MSA 和移位窗口 SW-MSA 解决高分辨率图像的计算问题：固定窗口限制计算范围，下一层平移窗口，让原本分属不同窗口的 token 交换信息。
-
-分割先要区分三种输出：
-
-- 语义分割：像素分类，不区分同类实例；
-- 实例分割：每个对象单独掩码；
-- 全景分割：覆盖整图并区分实例。
-
-常见分割网络采用编码器—解码器结构：编码器提取语义并降采样，解码器恢复空间分辨率，跳跃连接补回边缘和定位细节。
-
-课件中的演进线是：FCN 把分类网络改成像素预测，U-Net 用对称解码器和跳跃连接恢复细节，PSPNet / DeepLab 汇集多尺度上下文，Mask R-CNN 在检测框上增加掩码分支，SETR、Swin-UNet 和 Segmenter 再把 Transformer 引入分割。
-
-SAM 由 image encoder、prompt encoder 和 mask decoder 组成。前者提取 ViT 图像特征，中间部分编码点、框、文字或已有掩码等提示，轻量解码器融合二者并输出掩码。一个点可能同时指向局部、对象或更大区域，因此模型会给出多个候选掩码及质量分数。
-
-**SAM 数据引擎**：模型辅助手动 → 半自动 → 全自动；SA-1B 约 1100 万图、11 亿掩码。
-
-## 九、目标检测
-
-**两类检测器**：两阶段方法先生成候选框，再分类和精修；一阶段方法一次前向直接预测。它们的速度与精度差异还取决于具体架构和训练方法。
-
-IoU 只看几何重叠：
-
-$$
-\operatorname{IoU}=\frac{\text{交集面积}}{\text{并集面积}}.
-$$
-
-例如 $A=(0,0,4,4)$、$B=(2,1,5,5)$，两框面积分别为 16 和 12，交集面积为 $2\times3=6$，因此
-
-$$
-\operatorname{IoU}(A,B)=\frac{6}{16+12-6}=\frac{3}{11}.
-$$
-
-NMS 在每个类别内按置信度排序，保留最高分框，删除与它 IoU 超过阈值的其余框，再从剩余框中重复。若阈值为 $0.5$，三个框分数为 $0.9,0.8,0.7$，且最高分框与后两框的 IoU 分别为 $0.65,0.20$，则第二个框被抑制，第三个框保留。IoU 是算重叠，NMS 是用重叠做筛选，两步不要混写。
-
-R-CNN 系列的变化可以放在同一张表里看：
-
-| 模型 | 候选框从哪里来 | CNN 怎样运行 | 主要变化 |
-|---|---|---|---|
-| R-CNN | Selective Search | 每个候选框单独跑 CNN | 流程分段，重复卷积很多 |
-| SPP-Net | Selective Search | 整图只卷一次 | SPP 把任意区域变成定长表示 |
-| Fast R-CNN | Selective Search | 共享整图特征 | ROI Pooling 后联合做分类与框回归 |
-| Faster R-CNN | RPN | 共享整图特征 | Anchor + RPN 也由网络生成候选框 |
-
-RPN 在共享特征图的每个位置放置多种尺度和长宽比的 anchor，对每个 anchor 做前景/背景二分类和粗回归；检测头再做具体类别分类和细回归。Fast R-CNN 与 Faster R-CNN 的关键差别就在于候选框仍由 Selective Search 给出，还是改由 RPN 学出来。
-
-**指标**：
-
-$$
-\operatorname{Precision}=\frac{TP}{TP+FP},
-\qquad
-\operatorname{Recall}=\frac{TP}{TP+FN}.
-$$
-
-Precision 看误检，Recall 看漏检；AP 针对单类，mAP 对所有类别求平均。
-
-**YOLO v1**：$7\times7$ 网格，每格 2 框、20 类：
-
-$$
-7\times7\times(2\times5+20)=7\times7\times30.
-$$
-
-物体中心落在哪格，哪格负责；confidence $=P(\text{Object})\times\operatorname{IoU}$。
-
-YOLO 属于一阶段检测器，不先生成一批 proposal。课件中的 YOLO v2 改进包括 Batch Normalization、高分辨率分类器、Anchor Boxes、用 K 均值选择框尺寸、直接位置预测、passthrough 细粒度特征和多尺度训练；主干网络采用 Darknet-19。
-
-## 十、GAN 与 Diffusion
-
-GAN 由生成器 $G$ 和判别器 $D$ 组成。$G$ 把随机噪声变成样本，$D$ 判断输入来自真实数据还是生成器：
-
-$$
-\min_G\max_D
-\mathbb{E}_{x\sim p_{data}}[\log D(x)]
-+\mathbb{E}_{z\sim p_z}[\log(1-D(G(z)))].
-$$
-
-固定 $G$ 时，最优判别器为
-
-$$
-D^*(x)=\frac{p_{data}(x)}{p_{data}(x)+p_g(x)}.
-$$
-
-理想收敛时 $p_g=p_{data}$、$D^*(x)=1/2$。训练时交替更新两方；为缓解原始生成器目标在早期的梯度问题，常把生成器损失改成 $-\log D(G(z))$。模式崩溃指不同噪声被映射到少数相似样本。
-
-**Diffusion**：前向固定加噪，反向网络去噪。
-
-$$
-x_t=\sqrt{1-\beta_t}x_{t-1}+\sqrt{\beta_t}\epsilon,
-$$
-
-$$
-x_t=\sqrt{\bar\alpha_t}x_0+\sqrt{1-\bar\alpha_t}\epsilon.
-$$
-
-训练时随机抽 $t$，给 $x_0$ 加到对应强度的噪声，再让 UNet 预测这次加入的 $\epsilon$：
-
-$$
-\mathcal{L}=\mathbb{E}\left[\|\epsilon-\epsilon_\theta(x_t,t)\|^2\right].
-$$
-
-训练可以随机选单个时间步，生成却要从噪声出发按时间反复去噪。课件中的对比可以概括为：GAN 一次前向即可生成，但对抗训练容易失衡；Diffusion 的训练目标更直接，代价是多步采样较慢。
-
-## 十一、对比学习、CLIP 与 PEFT
-
-对比学习把同一对象的两种视图作为正样本，把其他对象作为负样本，在表示空间中拉近正对、推远负对。InfoNCE 可以理解为：给定一个表示，在一批候选中识别与它正确配对的另一个表示。
-
-CLIP 用图像编码器和文本编码器得到两个共享空间中的向量。在 batch 内构造 $N\times N$ 图文相似度矩阵，对角线是配对图文，非对角线是负样本，并同时计算图找文、文找图两个方向的分类损失。
-
-**CLIP zero-shot**：类别套入 `a photo of a {class}` → 编码成文本向量 → 与图像向量算相似度 → 取最大类别。
-
-**PEFT**：冻结大模型主体，只训练少量参数。
-
-- Prompt Tuning：训练输入端连续 Soft Prompt；
-- Adapter：每层插入下采样—激活—上采样的瓶颈模块；
-- LoRA：冻结 $W_0$，只学低秩增量 $\Delta W=BA$，推理前可合并回原权重。
-
-## 十二、合上文章后的自测
-
-按下面的顺序口述或手算一遍，哪里停住就回看对应讲次：
-
-1. 给出先验、类条件密度和损失矩阵，先算后验，再比较两个条件风险。
-2. 对一组高斯样本算 $\hat\mu$ 和方差 MLE，并解释为什么分母是 $N$。
-3. 从硬间隔原问题写出 $\mathbf{w}=\sum a_nt_n\mathbf{x}_n$，再按 $a_n=0$、$0<a_n<C$、$a_n=C$ 解释样本位置。
-4. 给一个 $2\times2$ 协方差矩阵，求最大特征值对应方向；再说清 PCA 与 LDA 是否使用标签。
-5. 给定初始聚类中心，完成一次“分配—更新”，并计算新的类中心。
-6. 手算一次二维卷积，同时根据 $H,W,K,P,S$ 算输出尺寸。
-7. 从 CNN 空间特征开始，讲清 RNN + Attention 怎样生成一条图像描述。
-8. 从 patch token 讲到 ViT，再说明 Swin 为什么需要窗口和移位窗口。
-9. 区分语义、实例和全景分割，并说出 SAM 的三个组件。
-10. 手算两个框的 IoU，再执行一轮 NMS；对比 R-CNN、Fast R-CNN、Faster R-CNN 与 YOLO 的数据流。
-11. 分别用一句话说明 GAN 的对抗目标与 Diffusion 的加噪—去噪过程。
-12. 画出 CLIP 的 $N\times N$ 相似度矩阵，并比较 Prompt Tuning、Adapter 和 LoRA 改了模型的哪一部分。
-
-完成这十二项自测后，再回到对应讲次补完整推导和具体算例。
+</details>
