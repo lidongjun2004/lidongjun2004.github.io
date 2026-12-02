@@ -1,262 +1,192 @@
 ---
-title: "第二十六讲 · 激活函数与权重初始化"
-description: "解释 Sigmoid、Tanh、ReLU 系列与 GELU 的梯度性质，并从方差传播理解 Xavier、Kaiming 和正交初始化"
+title: "第二十六讲 · 激活函数演进与保持方差稳定的权重初始化（Xavier 与 Kaiming）"
+description: "剖析 Sigmoid 梯度消失与非零中心锯齿更新缺陷，梳理 ReLU/Dead ReLU/GELU 家族，并从跨层方差守恒严格推导 Xavier 与 Kaiming 初始化公式"
 date: 2026-08-23
-tags: ["AI"]
+updated: 2026-12-03
+tags: ["AI", "数学"]
 ---
 
-深层网络把“线性变换—非线性激活”重复很多次。如果每层把信号缩小一点，几十层后激活和梯度会消失；如果每层放大一点，则会爆炸。激活函数和初始化看似是两个超参数，实质上都在控制信号分布如何跨层传播。
+2010 年以前，堆一个 8 层不含特殊技巧的普通前馈神经网络，开始训练后常会发生两件事之一：要么前两轮损失不动、浅层权重梯度全是 `0.000000`（激活/梯度消失）；要么第一轮还没跑完就跳出 `NaN`（激活/梯度爆炸）。
 
-## 一、为什么一定要有非线性
+黄雷老师在《基础模块》课件开篇指出了训练深层网络的核心要求：**“Control the distribution（控制每一层隐藏激活与反向梯度的数值分布尺度）”**。守住这条线的头两道关卡，一是把处处衰减梯度的饱和激活函数换成非饱和激活家族（ReLU / GELU），二是在开始训练前，用统计方差传播算准每层初始权重的标准差（**Xavier 与 Kaiming 初始化**）。这一讲完整覆盖 **2025 秋期末简答第 5(1)(2)(3) 问原题**，把激活函数的锯齿更新现象和方差守恒公式一步步推出来。
 
-若所有层只有线性变换，任意深度都能合并成一层：
+---
 
-$$
-W_2(W_1x+b_1)+b_2
-=\widetilde Wx+\widetilde b.
-$$
+## 一、激活函数演进：从 Sigmoid 三大缺陷到 ReLU 与 GELU
 
-激活函数 $h=\phi(z)$ 让网络能够表达弯曲的决策边界。选择激活时主要看：
+我们在第九讲已经证过：没有非线性激活函数，任意深度的线性层连乘都会坍缩成单个矩阵 $W_{\text{eff}} = W_L \cdots W_1$（真题 5(1) 问）。接下来要问：**同样是提供非线性，为什么现代深层网络的主干隐藏层普遍用 ReLU 和 GELU 替代了早期的 Sigmoid？**
 
-- 是否容易在常见输入范围内饱和；
-- 导数是否让梯度顺利通过；
-- 输出是否以零为中心；
-- 计算是否便宜；
-- 是否存在永久不再更新的区域。
+### 1. Sigmoid 的三个缺陷（含课件重点“非零中心锯齿路径”）
 
-## 二、Sigmoid 与 Tanh
+回顾 $\sigma(x) = \frac{1}{1 + e^{-x}}$ 及其自表示导数 $\sigma'(x) = \sigma(x)(1 - \sigma(x))$（真题 5(2) 问）：
 
-### Sigmoid
+1. **双侧饱和引发深层梯度消失**：当净输入绝对值较大（如 $x > 5$ 或 $x < -5$）落入两端平坦饱和区时，$\sigma(x) \to 1$ 或 $0$，导数 $\sigma'(x) \to 0$；**即使在中心点 $x = 0$ 处，导数峰值也只有 $\sigma'(0) = 0.5 \times 0.5 = 0.25$**。反向传播每穿过一层 Sigmoid 至少打二五折，连过 10 层就是 $0.25^{10} < 10^{-6}$，浅层参数收不到有效梯度。
+2. **输出恒正、非零中心（Not Zero-centered）引发权重梯度同号锯齿震荡**：
+   黄雷老师课件（引自 CS231n）专门分析了这一现象：因为上一层 Sigmoid 的激活输出向量 $a = [a_1, \dots, a_d]^\top \in (0, 1)^d$ **所有分量恒严格为正数（$a_i > 0$）**。考察下一层某个神经元净输入 $z = \sum_{i=1}^d w_i a_i + b$ 对自身权重向量的梯度：
 
-$$
-\sigma(x)=\frac1{1+e^{-x}},
-\qquad
-\sigma'(x)=\sigma(x)(1-\sigma(x)).
-$$
+   $$
+   \frac{\partial \mathcal{L}}{\partial w_i} = \underbrace{\frac{\partial \mathcal{L}}{\partial z}}_{\text{同一个标量 }\delta} \cdot \underbrace{a_i}_{> 0\ \forall i}
+   $$
 
-它把输出压到 $(0,1)$，适合表示概率或 LSTM 门控中的“通过比例”。但当 $|x|$ 很大时，导数接近零，多层链式相乘会导致梯度消失。
+   对于同一个神经元手里的全部 $d$ 个权重 $w_1, \dots, w_d$，因为所有 $a_i > 0$，**当 $\delta > 0$ 时全体权重梯度全为正（集体同时减小）；当 $\delta < 0$ 时全体权重梯度全为负（集体同时增大）**。假如真实最优权重需要“把 $w_1$ 调大、同时把 $w_2$ 调小”（第四象限方向），单步更新无法走出正负混合方向，只能在第一象限和第三象限之间走低效的 **Z 字锯齿折线（Zig-zag Path）**。
+3. **超越函数 $\exp(-x)$ 计算开销较高**。
 
-Sigmoid 输出不以零为中心。若某层输入分量全为正，同一个神经元的权重梯度往往同时同号，更新只能在有限象限间曲折前进。输入标准化能缓解这个问题，却不能消除饱和。
+（升级一步的 **$\tanh(x) \in (-1, 1)$** 把输出修成了**零中心**，消除了第 2 条同号锯齿缺陷，且原点最大导数提到了 $1$；但它依然存在两端饱和导数归零的第 1 条缺陷。）
 
-### Tanh
+### 2. ReLU 及其变体家族（真题 三-5(3) 原题要点）
+
+2012 年 AlexNet 采用的**整流线性单元（Rectified Linear Unit, ReLU）**定义为：
 
 $$
-\tanh x=\frac{e^x-e^{-x}}{e^x+e^{-x}},
-\qquad
-\frac{d}{dx}\tanh x=1-\tanh^2x.
+\mathrm{ReLU}(x) = \max(0, x) = \begin{cases} x, & x > 0 \\ 0, & x \le 0 \end{cases}, \qquad \mathrm{ReLU}'(x) = \begin{cases} 1, & x > 0 \\ 0, & x < 0 \end{cases}
 $$
 
-Tanh 输出位于 $(-1,1)$ 且以零为中心，比 Sigmoid 更适合表示有符号状态；LSTM 的候选记忆就常使用 Tanh。但大幅输入下仍会饱和，不能根治梯度消失。
+（在折点 $x = 0$ 处次梯度常约定取 $0$。）**相比于 Sigmoid，ReLU 在解决深层梯度消失及加速训练上的优势（真题 3 分要点）**：
 
-## 三、ReLU 家族
+- **正半轴不饱和，导数恒等于 $1$**：只要神经元处于激活态（$x > 0$），反向传播经过它时局部导数恒为 $1$，误差梯度可以跨多层顺畅回传而不发生连乘衰减；
+- **计算速度快**：只需一次阈值比较，无指数与除法运算，在深层视觉网络上收敛速度显著快于 Sigmoid / Tanh；
+- **具有激活稀疏性**。
 
-### ReLU
+ReLU 的局限在于输出非零中心，以及 **Dead ReLU（神经元永久死亡）问题**——如果在某步过大的学习率冲击（或不当的负偏置初始化）下，某个神经元的权重更新幅度过大，使得**训练集中全部样本**算出来的净输入都掉进了负半轴 $w^\top x + b < 0$，那么它的前向输出恒为 $0$，反向流经它的梯度也恒为 $0$，后续迭代再也无法恢复激活。
 
-$$
-\operatorname{ReLU}(x)=\max(0,x).
-$$
+常见改进版本包括：
 
-正半轴导数为 $1$，计算只需比较，因而成为深度视觉网络的经典选择。负半轴导数为 $0$，会带来 dead ReLU：如果一个神经元对所有训练样本都落在负区间，它的输入权重再也收不到梯度。
+- **Leaky ReLU / PReLU**：给负半轴留一条微小斜率 $f(x) = \max(\alpha x, x)$（Leaky ReLU 固定 $\alpha = 0.01$，PReLU 把 $\alpha$ 当可学习参数），保证 $x < 0$ 时仍有非零梯度 $\alpha$；
+- **ELU**：负半轴用平滑指数 $\alpha(e^x - 1)$，使激活均值靠近零中心；
+- **GELU（高斯误差线性单元，BERT / GPT / ViT 等 Transformer 常用）**：按输入大于正态随机变量的累积概率 $\Phi(x)$ 做平滑软门控：$\mathrm{GELU}(x) = x \cdot \Phi(x)$，处处光滑可导（现代 Llama 等大模型在 FFN 中常使用带门控乘积的 **SwiGLU**）。
 
-在 $x=0$ 处数学上不可微，框架通常选一个次梯度约定，例如 $0$。这不会妨碍几乎处处可微的训练。
+---
 
-课件建议把 ReLU 偏置初始化成轻微正数，例如 $0.01$，以减少一开始就死亡的神经元。它是历史经验技巧，不是普遍必需；现代网络常配合规范初始化和归一化使用零偏置，正偏置也可能让过多单元同时激活。
+## 二、为什么随机初始化方差偏离一点，50 层网络就会失稳
 
-### Leaky ReLU 与 PReLU
+如果直接拿标准正态分布 $W_{ij} \sim \mathcal{N}(0, 1^2)$ 随机初始化深层网络会怎样？
 
-$$
-\operatorname{LeakyReLU}(x)
-=\begin{cases}
-x,&x\ge0,\\
-\alpha x,&x<0,
-\end{cases}
-$$
+算一笔跨层方差账就能看清。考察无偏置（$b=0$ 初始化）的一层线性映射 $z_j = \sum_{i=1}^{n_{\text{in}}} w_{ij} x_i$（其中 $n_{\text{in}}$ 为该层输入扇入维度 `fan_in`）。假设各输入分量 $x_i$ 相互独立、零均值 $\mathbb{E}[x_i] = 0$、同方差 $\mathrm{Var}(x)$；权重 $w_{ij}$ 相互独立且与 $x_i$ 独立、零均值 $\mathbb{E}[w_{ij}] = 0$、同方差 $\mathrm{Var}(W)$。
 
-其中 $\alpha$ 是一个小正数。负半轴保留非零梯度，神经元不容易永久死亡。PReLU 进一步把 $\alpha$ 设为可学习参数，让反向传播决定负半轴斜率。
-
-### ELU
+利用独立零均值乘积方差公式 $\mathrm{Var}(w x) = \mathbb{E}[w^2 x^2] - (\mathbb{E}[w]\mathbb{E}[x])^2 = \mathbb{E}[w^2]\mathbb{E}[x^2] = \mathrm{Var}(W)\mathrm{Var}(x)$，把 $n_{\text{in}}$ 项独立同分布乘积加起来，得到**跨层方差放大方程**：
 
 $$
-\operatorname{ELU}(x)
-=\begin{cases}
-x,&x\ge0,\\
-\alpha(e^x-1),&x<0.
-\end{cases}
+\mathrm{Var}(z_j) = \sum_{i=1}^{n_{\text{in}}} \mathrm{Var}(w_{ij} x_i) = n_{\text{in}} \cdot \mathrm{Var}(W) \cdot \mathrm{Var}(x)
 $$
 
-负区间平滑并趋近 $-\alpha$，输出均值可比 ReLU 更接近零；代价是指数运算更贵，而且输入很负时会趋于饱和。
+假设每层宽度是 $n_{\text{in}} = 500$：
 
-### GELU
+- 如果用标准正态 $\mathrm{Var}(W) = 1$：仅过 1 层方差就放大 $500$ 倍，过 30 层变成 $500^{30} \approx 10^{81}$，直接溢出为 `NaN`（若接 Sigmoid/Tanh 则第 1 层神经元净输入全部落入极端饱和区）；
+- 如果设得过小 $\sigma_W = 0.01 \implies \mathrm{Var}(W) = 0.0001$：每过 1 层方差乘以 $500 \times 0.0001 = 0.05$，连过 20 层方差缩成 $0.05^{20} \approx 10^{-26}$，深层激活与反向权重梯度全部趋于 $0$。
 
-GELU 不做硬门控，而是按输入大小平滑缩放：
+因此**权重初始化的目标是合理设定 $\mathrm{Var}(W)$，让信号在前向传播和反向传播过程中各层方差保持稳定（放大比例为 $1$）**。
 
-$$
-\operatorname{GELU}(x)=x\Phi(x),
-$$
+---
 
-$\Phi$ 是标准正态分布的累积分布函数。常见近似为
+## 三、推导 Xavier（Glorot）初始化与 Kaiming（He）初始化
 
-$$
-\operatorname{GELU}(x)
-\approx\frac{x}{2}
-\left[1+\tanh\left(
-\sqrt{\frac2\pi}
-(x+0.044715x^3)
-\right)\right].
-$$
+### 1. Xavier / Glorot 初始化（2010，针对线性 / Tanh / Sigmoid 等近似零中心对称激活）
 
-它允许小负值平滑通过，广泛用于 Transformer。GELU 不是 ReLU 的逐点“概率版随机采样”，推理时仍是确定函数。
+当激活函数在原点附近近似恒等线性（如 $\tanh(0) = 0,\ \tanh'(0) = 1$，小信号下 $a \approx z \implies \mathrm{Var}(a_l) \approx \mathrm{Var}(z_l)$）时：
 
-## 四、激活函数对比
+- **保持前向激活方差稳定**（$\mathrm{Var}(z_l) = \mathrm{Var}(x_{l-1})$）：令 $n_{\text{in}} \mathrm{Var}(W) = 1 \implies \mathrm{Var}(W) = \frac{1}{n_{\text{in}}}$（单看前向也称 LeCun 初始化）；
+- **保持反向梯度方差稳定**：反向传播 $\delta_{l-1} = W^\top \delta_l$ 是把后一层的 **$n_{\text{out}}$**（扇出维度 `fan_out`）个梯度加回来，$\mathrm{Var}(\delta_{l-1}) = n_{\text{out}} \mathrm{Var}(W) \mathrm{Var}(\delta_l)$，令 $n_{\text{out}} \mathrm{Var}(W) = 1 \implies \mathrm{Var}(W) = \frac{1}{n_{\text{out}}}$。
 
-| 激活 | 输出范围 | 主要优点 | 主要风险 |
-|---|---|---|---|
-| Sigmoid | $(0,1)$ | 概率与门控含义清楚 | 两侧饱和，不以零为中心 |
-| Tanh | $(-1,1)$ | 以零为中心、有符号 | 两侧饱和 |
-| ReLU | $[0,\infty)$ | 正区间不饱和、便宜 | 负区间零梯度、可能死亡 |
-| Leaky ReLU | $\mathbb R$ | 负区间仍有梯度 | 斜率需选择 |
-| PReLU | $\mathbb R$ | 负斜率可学习 | 增加参数，需约束与验证 |
-| ELU | $(-\alpha,\infty)$ | 平滑、均值更接近零 | 指数计算、负侧饱和 |
-| GELU | $\mathbb R$ | 平滑门控，适合 Transformer | 计算比 ReLU 复杂 |
-
-“某激活收敛快若干倍”只能对应特定数据、架构和训练配方。课件引用的图像实验用于说明 ReLU 的历史突破，不能当作跨任务固定倍数。
-
-## 五、初始化的目标：让方差跨层稳定
-
-考虑一层线性变换
+当 $n_{\text{in}} \ne n_{\text{out}}$ 时，Glorot 和 Bengio 取调和平均折中，得到 **Xavier 初始化方差条件**：
 
 $$
-z_k=\sum_{j=1}^{d_{\mathrm{in}}}W_{kj}h_j.
+\mathrm{Var}(W) = \frac{2}{n_{\text{in}} + n_{\text{out}}}
 $$
 
-若权重独立、均值为零，并忽略交叉项，则
+落地到两种采样分布（均匀分布 $U[-a, a]$ 的方差为 $\mathrm{Var}(U) = \frac{(2a)^2}{12} = \frac{a^2}{3}$，令 $\frac{a^2}{3} = \frac{2}{n_{\text{in}} + n_{\text{out}}}$ 反解出 $a$，根号里的 **$6$** 就是 $2 \times 3$ 乘出来的）：
+
+- **Xavier 正态分布**：$W_{ij} \sim \mathcal{N}\!\left(0,\ \sigma^2 = \frac{2}{n_{\text{in}} + n_{\text{out}}}\right)$；
+- **Xavier 均匀分布**：$W_{ij} \sim U\!\left[-\sqrt{\frac{6}{n_{\text{in}} + n_{\text{out}}}},\ +\sqrt{\frac{6}{n_{\text{in}} + n_{\text{out}}}}\right]$。
+
+### 2. Kaiming / He 初始化（2015，针对 ReLU 砍半效应）
+
+为什么把 Xavier 初始化直接用于 30 层深的 **ReLU** 网络，信号依然会逐层衰减？
+原因在于 **ReLU 把所有小于 $0$ 的负半轴净输入截成了 $0$**。
+
+设上一层净输入 $z_{l-1}$ 服从关于 $0$ 对称的零均值分布，经过激活 $x_l = \max(0, z_{l-1})$ 后，负半轴归零，二阶矩恰好减半：
 
 $$
-\operatorname{Var}(z_k)
-\approx
-d_{\mathrm{in}}
-\operatorname{Var}(W_{kj})
-\operatorname{Var}(h_j).
+\mathbb{E}[x_l^2] = \mathbb{E}\big[\max(0, z_{l-1})^2\big] = \frac{1}{2} \mathbb{E}[z_{l-1}^2] = \frac{1}{2} \mathrm{Var}(z_{l-1})
 $$
 
-若想让前向方差不随层数系统放大或缩小，应让
+下一层净输入 $z_l = \sum_{i=1}^{n_{\text{in}}} w_{l,i} x_{l,i}$ 因 $\mathbb{E}[w_{l,i}] = 0$ 依然满足零均值 $\mathbb{E}[z_l] = 0$，其方差为 $\mathrm{Var}(z_l) = \mathbb{E}[z_l^2] = n_{\text{in}} \mathrm{Var}(W_l) \mathbb{E}[x_l^2]$。代入 $\mathbb{E}[x_l^2] = \frac{1}{2}\mathrm{Var}(z_{l-1})$：
 
 $$
-d_{\mathrm{in}}\operatorname{Var}(W)\approx1.
+\mathrm{Var}(z_l) = n_{\text{in}} \cdot \mathrm{Var}(W_l) \cdot \left(\frac{1}{2}\mathrm{Var}(z_{l-1})\right) = \frac{1}{2} n_{\text{in}} \mathrm{Var}(W_l)\, \mathrm{Var}(z_{l-1})
 $$
 
-反向传播还受到输出连接数 $d_{\mathrm{out}}$ 影响，因此初始化需要在前向稳定与反向稳定之间权衡。
-
-## 六、LeCun、Xavier 与 Kaiming 初始化
-
-记
+如果按 Xavier 取 $\mathrm{Var}(W) = \frac{1}{n_{\text{in}}}$，每过一层 ReLU 方差就减半乘以 $\frac{1}{2}$，$30$ 层后缩成 $2^{-30} \approx 10^{-9}$。为了抵消 ReLU 截掉的一半能量，必须把权重方差**翻倍为 $\frac{2}{n_{\text{in}}}$**——这就是现代 ReLU / CNN 网络默认的 **Kaiming（He）初始化**：
 
 $$
-\operatorname{fan\_in}=d_{\mathrm{in}},
-\qquad
-\operatorname{fan\_out}=d_{\mathrm{out}}.
+\mathrm{Var}(W) = \frac{2}{n_{\text{in}}} \implies \text{正态: }\mathcal{N}\!\left(0,\ \frac{2}{n_{\text{in}}}\right),\qquad \text{均匀: }U\!\left[-\sqrt{\frac{6}{n_{\text{in}}}},\ +\sqrt{\frac{6}{n_{\text{in}}}}\right]
 $$
 
-### LeCun 初始化
+（注：对于卷积层 $(C_{\text{out}}, C_{\text{in}}, K_h, K_w)$，每个输出像素由 $C_{\text{in}} \times K_h \times K_w$ 个乘积相加而成，因此卷积层的扇入维度 **`fan_in` 等于 $n_{\text{in}} = C_{\text{in}} K_h K_w$**；此外在循环网络 $W_{hh}$ 中常使用满足 $W^\top W = I$ 所有奇异值恒为 $1$ 的**正交初始化 Orthogonal Initialization**。）
 
-对近似线性的激活，前向方差条件给出
+---
 
-$$
-\operatorname{Var}(W)=\frac1{\operatorname{fan\_in}}.
-$$
+## 四、实战引导题
 
-正态版本可取
+**思考与小练 1**：设某全连接隐藏层输入维度 $n_{\text{in}} = 600$，输出维度 $n_{\text{out}} = 200$。
+（1）若后接 $\tanh$ 激活函数采用 **Xavier 均匀分布初始化** $U[-a, a]$，求边界 $a$ 的数值；
+（2）若后接 $\mathrm{ReLU}$ 激活函数采用 **Kaiming（fan_in 模式）正态分布初始化** $\mathcal{N}(0, \sigma^2)$，求标准差 $\sigma$ 的数值。
 
-$$
-W_{ij}\sim\mathcal N
-\left(0,\frac1{\operatorname{fan\_in}}\right).
-$$
+<details class="exam-answer">
+<summary>先自己试一下，再展开看推导与解答</summary>
 
-### Xavier 初始化
+**思路切入**：（1）套 $a = \sqrt{\frac{6}{600 + 200}}$；（2）套 $\sigma = \sqrt{\frac{2}{600}}$。
 
-Xavier/Glorot 在前向 fan-in 与反向 fan-out 之间折中：
+**完整解答**：
 
-$$
-\operatorname{Var}(W)
-=\frac{2}{\operatorname{fan\_in}+\operatorname{fan\_out}}.
-$$
+1. **Xavier 均匀分布边界 $a$**：
 
-相应均匀分布常写为
+   $$
+   a = \sqrt{\frac{6}{n_{\text{in}} + n_{\text{out}}}} = \sqrt{\frac{6}{600 + 200}} = \sqrt{\frac{6}{800}} = \sqrt{\frac{3}{400}} = \frac{\sqrt{3}}{20} \approx \mathbf{0.0866}
+   $$
 
-$$
-W_{ij}\sim U
-\left[-\sqrt{\frac6{\operatorname{fan\_in}+\operatorname{fan\_out}}},
-\sqrt{\frac6{\operatorname{fan\_in}+\operatorname{fan\_out}}}\right].
-$$
+2. **Kaiming 正态分布标准差 $\sigma$**：
 
-它适合 Tanh 或近似线性的激活。课件先分别得到前向稳定所需的 $1/\operatorname{fan\_in}$ 和反向稳定所需的 $1/\operatorname{fan\_out}$，再用上式的 $2/(\operatorname{fan\_in}+\operatorname{fan\_out})$ 折中。
+   $$
+   \sigma = \sqrt{\frac{2}{n_{\text{in}}}} = \sqrt{\frac{2}{600}} = \sqrt{\frac{1}{300}} = \frac{1}{10\sqrt{3}} \approx \mathbf{0.0577}
+   $$
 
-### Kaiming 初始化
+</details>
 
-若 $z$ 关于零近似对称，ReLU 会把约一半负值置零，使二阶矩约减半。为补偿这一步，Kaiming/He 初始化取
+**思考与小练 2**：如果网络采用的是带负斜率的 **Leaky ReLU** 激活函数 $f(z) = \max(\alpha z, z)\ (\alpha \ge 0)$，试推导保持前向方差跨层守恒 $\mathrm{Var}(z_l) = \mathrm{Var}(z_{l-1})$ 所需的广义 Kaiming 权重方差公式 $\mathrm{Var}(W)$（关于 $n_{\text{in}}$ 和 $\alpha$ 的函数），并代入 $\alpha = 0$（普通 ReLU）和 $\alpha = 1$（纯线性）验证两端边界。
 
-$$
-\operatorname{Var}(W)
-=\frac{2}{\operatorname{fan\_in}}.
-$$
+<details class="exam-answer">
+<summary>先自己试一下，再展开看推导与解答</summary>
 
-正态版本为
+**思路切入**：对称零均值分布 $z_{l-1}$ 在正半轴贡献 $\frac{1}{2}\mathrm{Var}(z_{l-1})$，在负半轴乘上 $\alpha$ 平方后贡献 $\frac{1}{2}\alpha^2 \mathrm{Var}(z_{l-1})$，加起来令 $n_{\text{in}}\mathrm{Var}(W)$ 倍乘积等于 $1$。
+
+**完整解答**：
+
+因 $z_{l-1}$ 分布关于 $0$ 对称：
 
 $$
-W_{ij}\sim\mathcal N
-\left(0,\frac2{\operatorname{fan\_in}}\right).
+\mathbb{E}[x_l^2] = \int_0^{+\infty} z^2 p(z)\,\mathrm{d}z + \int_{-\infty}^0 (\alpha z)^2 p(z)\,\mathrm{d}z = \frac{1}{2}\mathrm{Var}(z_{l-1}) + \frac{\alpha^2}{2}\mathrm{Var}(z_{l-1}) = \frac{1 + \alpha^2}{2} \mathrm{Var}(z_{l-1})
 $$
 
-对 Leaky ReLU，负斜率为 $a$ 时可进一步使用增益
+代入 $\mathrm{Var}(z_l) = n_{\text{in}} \mathrm{Var}(W) \mathbb{E}[x_l^2] = n_{\text{in}} \mathrm{Var}(W) \frac{1 + \alpha^2}{2} \mathrm{Var}(z_{l-1})$，令放大倍数为 $1$，即得广义公式：
 
 $$
-\operatorname{gain}=\sqrt{\frac2{1+a^2}}.
+\mathrm{Var}(W) = \frac{2}{(1 + \alpha^2)\, n_{\text{in}}}
 $$
 
-初始化要与激活配套：不能只记“Xavier 好”或“Kaiming 好”。
+**双端点自检**：代入 $\alpha = 0$ 得 $\frac{2}{n_{\text{in}}}$（标准 ReLU Kaiming 公式）；代入 $\alpha = 1$ 得 $\frac{2}{2 n_{\text{in}}} = \frac{1}{n_{\text{in}}}$（纯线性前向方差公式）。
 
-## 七、一个方差算例
+</details>
 
-假设一层有 $100$ 个独立输入，每个输入均值 $0$、方差 $1$。
+**思考与小练 3**：某同学写了一个 $3 \times 3$ 二维卷积层 `Conv2d(in_channels=64, out_channels=128, kernel_size=3)` 后接 ReLU，手写 Kaiming 正态初始化时误把 `fan_in` 代成了输入通道数 $64$（即设 $\mathrm{Var}(W) = \frac{2}{64}$），请问经过这一层卷积+ReLU 后，激活方差实际上被放大了多少倍？正确的标准差 $\sigma$ 应该是多少？
 
-- 若权重方差取 $1$，输出方差约为 $100$，层层相乘会爆炸；
-- 若取 LeCun 方差 $1/100$，线性输出方差约保持为 $1$；
-- 若后接 ReLU，约一半信号被截断，取 Kaiming 方差 $2/100$ 才能补回二阶矩。
+<details class="exam-answer">
+<summary>先自己试一下，再展开看推导与解答</summary>
 
-这只是理想化推导：真实激活不完全独立，均值也可能不为零，残差连接和归一化都会改变传播规律。但它解释了初始化公式中 fan-in 与系数 $2$ 的来源。
+**思路切入**：卷积层每个输出像素是由 $64 \times 3 \times 3 = 576$ 个独立乘积加出来的。
 
-## 八、正交初始化
+**完整解答**：
 
-若方阵 $W$ 满足
+1. 卷积层的真实扇入维度是 $n_{\text{in}} = C_{\text{in}} \times K_h \times K_w = 64 \times 3 \times 3 = 576$。若误取 $\mathrm{Var}(W) = \frac{2}{64}$，单层方差放大倍数为 $\frac{1}{2} \times 576 \times \frac{2}{64} = \frac{576}{64} = \mathbf{9}$ **倍**（连过 10 层就会放大 $9^{10} \approx 3.5 \times 10^9$ 倍导致溢出）；
+2. 正确的 Kaiming 正态标准差应为 $\sigma = \sqrt{\frac{2}{576}} = \frac{1}{\sqrt{288}} = \frac{1}{12\sqrt{2}} \approx \mathbf{0.0417}$。
 
-$$
-W^{\mathsf T}W=I,
-$$
-
-则
-
-$$
-\lVert Wx\rVert_2=\lVert x\rVert_2.
-$$
-
-在线性网络中，正交矩阵既能保持前向向量范数，也能保持反向梯度范数。矩形权重只能让行或列正交，不能同时在所有维度严格保范数；非线性激活也会改变这一性质，因此实际常再乘一个与激活匹配的 gain。
-
-## 九、从预训练权重开始
-
-除随机初始化外，还可以使用预训练模型：
-
-1. 下载在大数据集上训练的权重；
-2. 小数据集可冻结骨干，只重训末端分类头；
-3. 中等规模数据可把预训练权重当初始化，微调高层或全网络。
-
-微调时通常给新分类头更大的学习率，给预训练层更小的学习率，并根据数据量决定冻结范围。预训练不是“无需初始化”，而是用其他任务已经学到的参数作为更有信息的起点。
-
-## 十、复习与常见误区
-
-- Sigmoid 与 Tanh 都会饱和；Tanh 以零为中心不代表没有梯度消失。
-- ReLU 的负半轴梯度为零，Leaky ReLU/PReLU 用非零斜率缓解死亡问题。
-- 在 $x=0$ 不可微不妨碍框架选定次梯度并训练。
-- Xavier 主要平衡 fan-in 与 fan-out，Kaiming 还补偿 ReLU 截断带来的方差损失。
-- 方差公式描述的是随机初始化时的统计尺度，不保证每一层每一个样本都严格等方差。
-- 正交初始化在线性层中保范数，接上非线性后不能直接宣称整个网络等距。
-- 激活、初始化、归一化和残差结构共同决定信号传播，不能把其中一项孤立成万能解法。
+</details>

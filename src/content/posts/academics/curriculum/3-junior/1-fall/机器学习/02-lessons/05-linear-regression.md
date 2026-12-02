@@ -1,409 +1,262 @@
 ---
-title: "第三讲 · 线性回归、最小二乘与梯度下降"
-description: "从平方误差、伪逆解和正则化推导线性回归，并串联梯度下降、感知机、反向传播及从传统模型到大模型的演进"
+title: "第三讲 · 线性回归、正则化与广义线性模型"
+description: "从最小二乘几何投影推导正规方程与伪逆解，手算岭回归 L2/L1 正则化与梯度下降，并打通从线性回归到对数几率回归（Logistic Regression）的分类桥梁"
 date: 2026-08-23
-tags: ["AI"]
+updated: 2026-12-03
+tags: ["AI", "数学"]
 ---
 
-给定房屋的位置、面积、房间数和朝向，怎样预测价格？最直接的想法是给每个特征分配一个权重，再把它们加起来：
+1801 年元旦，天文学家皮亚齐发现了谷神星，跟踪观测 40 天后谷神星转到太阳背后跟丢了。手里只有几十组带测量误差的观测方位角，怎么反推出一条最可信的椭圆轨道在年底把它重新找回来？当年 24 岁的高斯给出的答案就是**最小二乘法（Least Squares）**——既然没有哪条光滑轨道能一分不差穿过所有带误差的观测点，那就挑一条让**所有点预测残差平方和最小**的曲线。
 
-$$
-\hat y=w_0+w_1x_1+\cdots+w_dx_d.
-$$
-
-这就是线性回归。它看起来简单，却把机器学习中几乎所有基本组件都摆到了桌面上：模型如何表示、误差怎样定义、参数如何求解、数据太多时怎样迭代，以及如何防止模型把训练数据记得太死。
+两百多年过去，今天无论做因子收益预测，还是看大语言模型最后一层线性输出头，底层骨架依然是线性模型。这一讲我们从直线拟合出发，把矩阵求导、超定与欠定方程组、为什么非加正则化不可、为什么有了闭式解析解还要用梯度下降，以及怎么给线性输出套一层对数几率变成二分类器（Logistic 回归）一次性算透。
 
-## 一、最小二乘在解决什么问题
+---
 
-课件从谷神星的故事引入最小二乘。1801 年，天文学家朱塞普·皮亚齐观测谷神星约 40 天后，它运行到太阳背后而失去踪迹。高斯根据带误差的观测估计其轨道，后来天文学家依据预测重新发现了谷神星。高斯使用的最小二乘方法于 1809 年发表。
+## 一、矩阵统一记号与最小二乘的几何投影本质
 
-故事背后的困难具有普遍性：现实观测带有噪声，一条曲线通常不可能精确穿过所有数据点。我们只能寻找一组参数，让全部残差在某种意义下尽量小。
+设手里有 $N$ 个训练样本 $\{(x_i, y_i)\}_{i=1}^N$，每个输入 $x_i = [x_{i1}, \dots, x_{id}]^\top \in \mathbb{R}^d$ 有 $d$ 个特征，标签 $y_i \in \mathbb{R}$。线性回归假设预测值是各维特征的仿射组合：
 
-### 用矩阵统一表示样本
-
-设共有 $N$ 个样本，每个样本已经扩充常数特征 $1$。把样本行向量堆成设计矩阵
-
 $$
-Y=
-\begin{bmatrix}
-\boldsymbol y_1^\top\\
-\boldsymbol y_2^\top\\
-\vdots\\
-\boldsymbol y_N^\top
-\end{bmatrix},
+\hat{y}_i = w_1 x_{i1} + w_2 x_{i2} + \dots + w_d x_{id} + b
 $$
 
-目标值组成
+每次写公式都拖着一个单独的截距 $b$ 很繁琐，工程与推导上通用的做法是**齐次化增广**：在每个样本向量末尾补一个常数 $1$，令 $\tilde{x}_i = [x_{i1}, \dots, x_{id}, 1]^\top \in \mathbb{R}^{d+1}$，同时把 $b$ 并入权重向量末尾变成 $\tilde{w} = [w_1, \dots, w_d, b]^\top \in \mathbb{R}^{d+1}$。在不引起混淆时，下文直接记增广后的设计矩阵为 $X \in \mathbb{R}^{N \times p}$（其中 $p = d + 1$，**每一行是一个样本**），权重为 $w \in \mathbb{R}^p$，标签列向量为 $y \in \mathbb{R}^N$：
 
 $$
-\boldsymbol b=(b_1,\ldots,b_N)^\top,
+X = \begin{bmatrix} x_1^\top & 1 \\ x_2^\top & 1 \\ \vdots & \vdots \\ x_N^\top & 1 \end{bmatrix} \in \mathbb{R}^{N \times p}, \qquad \hat{y} = Xw \in \mathbb{R}^N
 $$
 
-参数为 $\boldsymbol w$。预测向量、残差向量分别是
+最小二乘目标函数定义为全体样本预测残差向量 $e = y - Xw$ 的欧氏范数平方（常乘 $\frac{1}{2}$ 消掉求导出来的系数 $2$，最优解位置不变）：
 
 $$
-\hat{\boldsymbol b}=Y\boldsymbol w,
-\qquad
-\boldsymbol e=Y\boldsymbol w-\boldsymbol b.
+J(w) = \frac{1}{2} \lVert Xw - y \rVert_2^2 = \frac{1}{2} \sum_{i=1}^{N} (w^\top \tilde{x}_i - y_i)^2
 $$
 
-平方误差准则为
-
-$$
-\begin{aligned}
-J(\boldsymbol w)
-&=\|\boldsymbol e\|_2^2\\
-&=\|Y\boldsymbol w-\boldsymbol b\|_2^2\\
-&=\sum_{i=1}^{N}
-(\boldsymbol w^\top\boldsymbol y_i-b_i)^2.
-\end{aligned}
-$$
+在动笔求导之前，先用线性代数的列空间视角看一眼 $\lVert Xw - y \rVert_2$ 在干什么。矩阵乘向量 $Xw$ 其实就是把矩阵 $X$ 的 $p$ 个列向量做线性组合，所以当 $w$ 取遍 $\mathbb{R}^p$ 时，所有可能的预测向量 $\hat{y} = Xw$ 张成了 $\mathbb{R}^N$ 空间里的一个最多 $p$ 维的平坦子空间 $\mathrm{Col}(X)$。而含有随机噪声的真实标签向量 $y \in \mathbb{R}^N$ 往往落在这个子空间外面。
 
-最小二乘解就是
+在几何空间里，从平面外一点 $y$ 到平面 $\mathrm{Col}(X)$ 上哪一点距离最短？**做垂线，找正交投影点 $\hat{y} = Xw^*$！** 既然残差向量 $e^* = y - Xw^*$ 垂直于整个列空间 $\mathrm{Col}(X)$，它就必须与 $X$ 的每一个列向量内积为 $0$，写成矩阵一句话就推完了：
 
 $$
-\boldsymbol w^*
-=\arg\min_{\boldsymbol w}J(\boldsymbol w).
+X^\top (y - Xw^*) = \mathbf{0} \implies X^\top X w^* = X^\top y
 $$
-
-这里平方不是随意选择：正负残差不会互相抵消，大残差会受到更重的惩罚，而且目标函数可微并具有方便的矩阵形式。
-
-## 二、正规方程与解析解
-
-对目标函数求梯度：
 
-$$
-\nabla J(\boldsymbol w)
-=2Y^\top(Y\boldsymbol w-\boldsymbol b).
-$$
+这就是**正规方程（Normal Equation）**——“Normal”在几何里本来就是“法线、正交”的意思。
 
-在极小值处令梯度为零：
+---
 
-$$
-Y^\top Y\boldsymbol w^*=Y^\top\boldsymbol b.
-$$
+## 二、矩阵求导推导与“超定 vs 欠定”双分支
 
-这就是正规方程。如果 $Y^\top Y$ 可逆，则
+考场上要求用微积分正式写步骤时，记住两条最常用的实向量求导恒等式（对任意常数向量 $a$ 和实对称矩阵 $A = A^\top$）：
 
 $$
-\boldsymbol w^*
-=(Y^\top Y)^{-1}Y^\top\boldsymbol b.
+\nabla_w (a^\top w) = \nabla_w (w^\top a) = a, \qquad \nabla_w (w^\top A w) = 2Aw
 $$
 
-令
+把 $J(w) = \frac{1}{2}(Xw - y)^\top (Xw - y)$ 展开（注意标量 $y^\top Xw$ 等于它的转置 $w^\top X^\top y$）：
 
 $$
-Y^+=(Y^\top Y)^{-1}Y^\top,
+J(w) = \frac{1}{2}\big(w^\top X^\top X w - 2 y^\top X w + y^\top y\big)
 $$
 
-便可写成
+对 $w$ 求梯度（这里 $X^\top X$ 天然是对称矩阵）并令其等于零向量：
 
 $$
-\boldsymbol w^*=Y^+\boldsymbol b.
+\nabla_w J(w) = X^\top X w - X^\top y = \mathbf{0} \implies X^\top X w = X^\top y
 $$
 
-$Y^+$ 是这个满列秩情形下的 Moore-Penrose 伪逆表达。更一般的秩亏情形仍然可以用伪逆求最小二乘解。
+且二阶 Hessian 矩阵 $\nabla_w^2 J(w) = X^\top X$ 对任意非零向量 $u$ 满足 $u^\top X^\top X u = \lVert Xu \rVert_2^2 \ge 0$（半正定），保证了 $J(w)$ 是凸函数，任何驻点都是**全局最小值点**。
 
-### 超定与欠定不要混在一起
+接下来不要闭着眼直接写 $(X^\top X)^{-1}$——$X^\top X$ 到底能不能求逆，取决于样本数 $N$ 和参数维度 $p$ 的对比：
 
-设 $Y\in\mathbb R^{N\times d}$。
+1. **超定且列满秩情形（$N \ge p$ 且 $\mathrm{rank}(X) = p$）**：样本方程比未知数多，且没有冗余共线特征。此时对任意 $u \ne \mathbf{0}$ 有 $Xu \ne \mathbf{0} \implies u^\top X^\top X u = \lVert Xu \rVert_2^2 > 0$，故 $X^\top X \in \mathbb{R}^{p \times p}$ **严格正定可逆**，唯一闭式解为：
 
-- **超定问题**：$N>d$，方程多于未知数。带噪数据通常没有精确解，最小二乘寻找残差平方和最小的近似解。
-- **欠定问题**：$N<d$，未知数多于方程。若方程相容，往往存在无穷多个精确解；伪逆可以选出其中一个规范解，额外约束还可以表达我们偏好的解。
-- **秩亏问题**：即使 $N\ge d$，特征线性相关也会使 $Y^\top Y$ 不可逆。
-
-因此，“直接求逆”不是万能做法。伪逆与正则化的意义，正是在解不唯一或数值不稳定时仍然给出可用结果。
-
-## 三、完整算例：拟合一条直线
-
-用三组带噪观测
-
-$$
-(x,b)=(0,1),(1,2),(2,5)
-$$
-
-拟合
-
 $$
-\hat b=w_0+w_1x.
+w^* = (X^\top X)^{-1} X^\top y = X^\dagger y
 $$
 
-设计矩阵与目标向量为
+其中 $X^\dagger = (X^\top X)^{-1} X^\top$ 称为列满秩矩阵的左 **Moore-Penrose 伪逆**。
+2. **欠定或特征共线情形（$N < p$ 或 $\mathrm{rank}(X) < p$）**：比如小样本基因数据，只有 $N = 50$ 个病人，却测了 $p = 10000$ 个基因表达量；或者粗心把“面积（平方米）”和“面积（平方尺）”同时放进了特征列。此时 $\mathrm{rank}(X^\top X) = \mathrm{rank}(X) < p$，**$X^\top X$ 奇异不可逆**，正规方程有无穷多个解都能使残差达到最小。若在无穷多最优解里额外要求参数自身模长 $\lVert w \rVert_2$ 最小（当 $X$ 行满秩 $\mathrm{rank}(X)=N < p$ 时），最小范数伪逆解变成右伪逆 $w_{\min} = X^\top (X X^\top)^{-1} y$；更通用的工程解法则是直接加正则化。
 
-$$
-Y=
-\begin{bmatrix}
-1&0\\
-1&1\\
-1&2
-\end{bmatrix},
-\qquad
-\boldsymbol b=
-\begin{bmatrix}
-1\\2\\5
-\end{bmatrix}.
-$$
+### 完整小矩阵手算：3 个点拟合一条直线
 
-先计算
-
-$$
-Y^\top Y=
-\begin{bmatrix}
-3&3\\
-3&5
-\end{bmatrix},
-\qquad
-Y^\top\boldsymbol b=
-\begin{bmatrix}
-8\\12
-\end{bmatrix}.
-$$
+给定三个二维数据点 $(0, 1),\ (1, 2),\ (2, 4)$（三点不共线），求最小二乘拟合直线 $\hat{y} = w_1 x + b$。
 
-解正规方程得到
+1. **列增广矩阵与标签向量**：
+   $$
+   X = \begin{bmatrix} 0 & 1 \\ 1 & 1 \\ 2 & 1 \end{bmatrix}, \qquad y = \begin{bmatrix} 1 \\ 2 \\ 4 \end{bmatrix}, \qquad w = \begin{bmatrix} w_1 \\ b \end{bmatrix}
+   $$
+2. **计算 $X^\top X$ 与 $X^\top y$**：
+   $$
+   X^\top X = \begin{bmatrix} 0 & 1 & 2 \\ 1 & 1 & 1 \end{bmatrix} \begin{bmatrix} 0 & 1 \\ 1 & 1 \\ 2 & 1 \end{bmatrix} = \begin{bmatrix} 5 & 3 \\ 3 & 3 \end{bmatrix}, \qquad X^\top y = \begin{bmatrix} 0 & 1 & 2 \\ 1 & 1 & 1 \end{bmatrix} \begin{bmatrix} 1 \\ 2 \\ 4 \end{bmatrix} = \begin{bmatrix} 10 \\ 7 \end{bmatrix}
+   $$
+3. **二阶矩阵求逆解出 $w^*$**（二阶求逆口诀：主对角互换、副对角变号、除以行列式 $\det = 5\times 3 - 3\times 3 = 6$）：
+   $$
+   w^* = \frac{1}{6} \begin{bmatrix} 3 & -3 \\ -3 & 5 \end{bmatrix} \begin{bmatrix} 10 \\ 7 \end{bmatrix} = \frac{1}{6} \begin{bmatrix} 30 - 21 \\ -30 + 35 \end{bmatrix} = \begin{bmatrix} 1.5 \\ 5/6 \end{bmatrix}
+   $$
+   拟合直线为 $\hat{y} = 1.5x + \frac{5}{6}$。
+4. **一步验算防粗心**：算出三个点的预测值为 $\hat{y} = [\frac{5}{6},\ \frac{14}{6},\ \frac{23}{6}]^\top$，残差 $y - \hat{y} = [\frac{1}{6},\ -\frac{2}{6},\ \frac{1}{6}]^\top$。看一眼残差之和 $\frac{1}{6} - \frac{2}{6} + \frac{1}{6} = 0$，与 $x$ 内积 $0\times\frac{1}{6} + 1\times(-\frac{2}{6}) + 2\times\frac{1}{6} = 0$——严格正交，计算无误。
 
-$$
-\boldsymbol w^*=
-\begin{bmatrix}
-2/3\\2
-\end{bmatrix},
-$$
+---
 
-所以拟合直线为
+## 三、岭回归（$L_2$）与 LASSO（$L_1$）：解决不可逆与过拟合
 
-$$
-\hat b=\frac{2}{3}+2x.
-$$
+当特征数 $p$ 大、样本少，或者两个特征高度近似共线时，$X^\top X$ 虽然有个极小的正特征值 $\lambda_{\min} \approx 10^{-8}$，求逆时 $\frac{1}{\lambda_{\min}} = 10^8$ 会把标签 $y$ 里的一丁点噪声放大一亿倍，训出来的权重正负几万对冲，一上测试集就崩溃。
 
-三个预测值依次为 $2/3,8/3,14/3$，残差为
+Tikhonov 正则化在最小二乘损失后面加上参数的二范数惩罚，在统计学里称为**岭回归（Ridge Regression）**：
 
 $$
--\frac13,\quad \frac23,\quad -\frac13,
+J_{\text{Ridge}}(w) = \frac{1}{2}\lVert Xw - y \rVert_2^2 + \frac{\lambda}{2}\lVert w \rVert_2^2 \quad (\lambda > 0)
 $$
 
-残差平方和为
+（注：实际工程中通常只惩罚斜率权重 $w_1,\dots,w_d$ 而不惩罚截距 $b$；考试若写成紧凑向量形式按题干约定令 $\nabla_w J_{\text{Ridge}}(w) = 0$ 即可。）对 $w$ 求导令其为 $0$：
 
 $$
-J(\boldsymbol w^*)
-=\frac19+\frac49+\frac19
-=\frac23.
+(X^\top X + \lambda I) w = X^\top y \implies w^*_{\text{Ridge}} = (X^\top X + \lambda I)^{-1} X^\top y
 $$
 
-还有一个便于自检的性质：最优残差与设计矩阵每一列都正交，即
+为什么叫“岭（Ridge）”？因为它在对称半正定矩阵 $X^\top X$ 的主对角线上加了一道高度为 $\lambda$ 的对角岭。设 $X^\top X$ 原本的特征值为 $\mu_1 \ge \dots \ge \mu_p \ge 0$，加上 $\lambda I$ 后，所有特征值统统平移为 $\mu_i + \lambda \ge \lambda > 0$：
 
-$$
-Y^\top(Y\boldsymbol w^*-\boldsymbol b)=\boldsymbol0.
-$$
+- **无条件严格可逆**：哪怕 $N < p$ 原本满地 $0$ 特征值，只要 $\lambda > 0$，$(X^\top X + \lambda I)$ 永远正定可逆；
+- **改善数值条件数**：条件数从 $\frac{\mu_{\max}}{\mu_{\min}}$ 降为 $\frac{\mu_{\max} + \lambda}{\mu_{\min} + \lambda}$，大幅抑制噪声放大；
+- **两端极限自检**：当 $\lambda \to 0^+$ 时退化回普通最小二乘；当 $\lambda \to +\infty$ 时权重 $w^*_{\text{Ridge}} \to \mathbf{0}$。
 
-这正是正规方程，说明梯度确实已经为零。
+如果把惩罚项换成一范数 $\lambda \lVert w \rVert_1 = \lambda \sum_{j=1}^d \lvert w_j \rvert$，就得到 **LASSO 回归**。它没有通用矩阵闭式解，但有一个岭回归没有的性质——**自动产生稀疏解（许多特征的权重恰好等于精确的 $0$，直接完成特征筛选）**。在二维参数平面 $(w_1, w_2)$ 上看等值线相切就很直观：$L_2$ 约束域 $w_1^2 + w_2^2 \le r^2$ 是光滑圆盘，损失椭圆撞上去几乎总切在非坐标轴的圆弧上；而 $L_1$ 约束域 $\lvert w_1 \rvert + \lvert w_2 \rvert \le r$ 是四个尖角扎在坐标轴上的菱形，椭圆向外扩张时极易先撞在 $(0, r)$ 这样的坐标轴尖点上，直接令 $w_1 = 0$。
 
-## 四、为什么还需要梯度下降
+---
 
-解析解很干净，但计算 $(Y^\top Y)^{-1}$ 在特征维度很高时开销大，而且神经网络一类非线性模型通常根本没有闭式解。因此实际训练常改用迭代法。
+## 四、有了闭式解，为什么还需要梯度下降
 
-通用梯度下降更新为
+刚学到这里容易产生疑问：直接一行 `np.linalg.solve(X.T @ X + lam * I, X.T @ y)` 不就一步到位了吗，为什么还要用梯度下降？
 
-$$
-\boldsymbol w^{(t+1)}
-=\boldsymbol w^{(t)}
--\eta\nabla J(\boldsymbol w^{(t)}),
-$$
+算一下计算和内存复杂度就懂了。当特征维度 $p = 10^5$（十万维词袋或图像像素）时，光在内存里存下 $X^\top X \in \mathbb{R}^{10^5 \times 10^5}$ 就要 $10^{10} \times 8\text{ Bytes} \approx 80\text{ GB}$，对其求逆或做 Cholesky 分解更是高达 **$O(p^3) = 10^{15}$ 次浮点运算**；更何况后面一旦接上非线性激活函数或交叉熵，根本不存在解析闭式解。
 
-其中 $\eta>0$ 是学习率。梯度指向函数上升最快的方向，所以沿负梯度移动。
+梯度下降改走迭代逼近路线：选个起点 $w^{(0)}$，每一步顺着负梯度方向迈一小步（学习率 $\eta > 0$）。对经验平均平方误差 $\bar{J}(w) = \frac{1}{2N}\lVert Xw - y \rVert_2^2$，梯度为 $\frac{1}{N}X^\top(Xw - y)$，根据每步看多少样本分成三种粒度：
 
-对最小二乘目标，批量梯度为
+1. **批量梯度下降（Batch GD）**：每迈一步先扫遍全量 $N$ 个样本算精确梯度，$w^{(t+1)} = w^{(t)} - \frac{\eta}{N} X^\top(Xw^{(t)} - y)$。方向最稳，但当 $N = 10^8$ 时走一步耗时太长；
+2. **随机梯度下降（SGD / LMS 算法）**：每步随机抽**单个样本** $(x_i, y_i)$ 立即更新：
+   $$
+   w^{(t+1)} = w^{(t)} - \eta (w^{(t)\top} x_i - y_i) x_i = w^{(t)} + \eta (y_i - \hat{y}_i) x_i
+   $$
+   这就是信号处理与早期神经网络里的 **Widrow-Hoff（LMS，最小均方）规则**——误差 $y_i - \hat{y}_i$ 为正就把 $w$ 往 $x_i$ 方向拉一点，计算快但单步噪声大；
+3. **小批量梯度下降（Mini-batch SGD）**：折中每次抽 $B$（如 $64$ 或 $256$）个样本并行做矩阵乘，兼顾 GPU 吞吐利用率与收敛稳定性，是现代深度学习的标准做法。
 
-$$
-\nabla J(\boldsymbol w)
-=2Y^\top(Y\boldsymbol w-\boldsymbol b).
-$$
+---
 
-把常数 $2$ 吸收到步长 $r_t$ 中，课件给出的批量更新可写为
+## 五、从回归跨向分类：广义线性模型与对数几率回归（Logistic Regression）
 
-$$
-\boldsymbol w^{(t+1)}
-=\boldsymbol w^{(t)}
--r_tY^\top(Y\boldsymbol w^{(t)}-\boldsymbol b).
-$$
+如果标签 $y \in \{0, 1\}$ 是二分类（比如违约 vs 正常），能不能直接拿线性回归 $z = w^\top x + b$ 配平方误差硬算？
 
-### 单样本 LMS 更新
+试试就会发现两个毛病：首先，$w^\top x + b$ 取值范围是 $(-\infty, +\infty)$，而概率必须落在 $[0, 1]$ 内；更糟的是，假设分类阈值定在 $0.5$，此时来了一个离分界面很远的典型正样本，算出 $w^\top x_i + b = +10$，明明分类完全正确，平方误差 $(10 - 1)^2 = 81$ 却跳出来重罚它，硬把分类超平面拽歪去迁就远端样本。
 
-每次只使用第 $k$ 个样本时，更新为
+**广义线性模型（GLM）**的做法是：保留线性打分 $z = w^\top x + b$，外面套一个单调可微的联系函数把实轴压进 $(0, 1)$ 区间，这就是 Sigmoid（逻辑斯蒂）函数：
 
 $$
-\boldsymbol w^{(t+1)}
-=\boldsymbol w^{(t)}
-+r_t
-\left(
-b_k-(\boldsymbol w^{(t)})^\top\boldsymbol y_k
-\right)
-\boldsymbol y_k.
+\hat{p} = P(y = 1 \mid x; w, b) = \sigma(w^\top x + b) = \frac{1}{1 + e^{-(w^\top x + b)}}
 $$
 
-括号里是“真实值减预测值”。预测偏小，它为正，参数就沿样本特征方向增加；预测偏大，则沿反方向修正。
+反过来解出线性部分 $w^\top x + b$，就能看清“对数几率回归”这个中文译名的由来：$\hat{p}$ 是正类概率，$1 - \hat{p} = \frac{e^{-z}}{1 + e^{-z}}$ 是负类概率，两者的比值 $\frac{\hat{p}}{1 - \hat{p}}$ 称为**几率（Odds）**，取自然对数恰好还原出线性函数：
 
-例如，从 $\boldsymbol w=(0,0)^\top$ 出发，用样本 $\boldsymbol y=(1,1)^\top$、$b=3$ 和步长 $r=0.1$ 更新一次：
-
 $$
-\boldsymbol w_{\text{new}}
-=
-\begin{bmatrix}0\\0\end{bmatrix}
-+0.1(3-0)
-\begin{bmatrix}1\\1\end{bmatrix}
-=
-\begin{bmatrix}0.3\\0.3\end{bmatrix}.
+\ln \frac{P(y = 1 \mid x)}{P(y = 0 \mid x)} = \ln \frac{\hat{p}}{1 - \hat{p}} = w^\top x + b
 $$
-
-更新前预测为 $0$，更新后变为 $0.6$，确实朝目标值 $3$ 靠近。
 
-## 五、Batch、SGD 与 Mini-batch
+名字虽然叫“回归”，干的却是**判别式二分类**。怎么求它的最优参数 $(w, b)$？用平方误差套 Sigmoid 会导致目标函数非凸（出现大量平坦梯度饱和区），标准做法是**极大似然估计（MLE）**。利用 $y_i \in \{0, 1\}$ 的指数技巧，单个样本不论 $y_i=1$ 还是 $y_i=0$，其伯努利概率都能合并写成一行：$P(y_i \mid x_i) = \hat{p}_i^{y_i} (1 - \hat{p}_i)^{1 - y_i}$。对 $N$ 个独立样本取负对数似然（最大化似然等价于最小化负对数似然），就导出了**二元交叉熵损失（BCE Loss）**：
 
-课件把梯度下降按每步使用的数据量分成三种：
-
-| 方法 | 每次更新使用的数据 | 特点 |
-|---|---|---|
-| Batch Gradient Descent | 全部训练集 | 梯度准确，但单步计算和内存开销大 |
-| Stochastic Gradient Descent | 一个样本 | 更新便宜、噪声大，轨迹会抖动 |
-| Mini-batch Gradient Descent | 一小批样本 | 在计算效率与梯度稳定性之间折中 |
-
-统一写成
-
 $$
-\boldsymbol\theta
-\leftarrow
-\boldsymbol\theta
--\alpha\nabla_{\boldsymbol\theta}
-J_{\mathcal B}(\boldsymbol\theta),
+\mathcal{L}_{\text{BCE}}(w) = -\sum_{i=1}^{N} \Big[ y_i \ln \hat{p}_i + (1 - y_i) \ln(1 - \hat{p}_i) \Big]
 $$
-
-其中 $\mathcal B$ 可以是全数据、单个样本或一个小批次。现代深度学习通常使用 mini-batch，因为它既能利用并行硬件，也保留一定随机性。
 
-## 六、二范数正则化
+我们用链式法则求一下它对增广权重 $w$ 的梯度（利用 $\sigma'(z) = \sigma(z)(1 - \sigma(z)) = \hat{p}(1 - \hat{p})$）：
 
-当特征很多、样本较少，或者特征彼此高度相关时，单纯追求训练误差最小可能产生很大的权重。课件在目标函数中加入二范数惩罚：
-
 $$
-J_\lambda(\boldsymbol w)
-=\|Y\boldsymbol w-\boldsymbol b\|_2^2
-+\lambda\|\boldsymbol w\|_2^2,
-\qquad \lambda\ge0.
+\frac{\partial \ell_i}{\partial z_i} = -\left(\frac{y_i}{\hat{p}_i} - \frac{1 - y_i}{1 - \hat{p}_i}\right) \hat{p}_i (1 - \hat{p}_i) = -\big[y_i(1 - \hat{p}_i) - (1 - y_i)\hat{p}_i\big] = \hat{p}_i - y_i
 $$
-
-第一项要求拟合数据，第二项要求权重不要过大。这里的设计矩阵 $Y$ 第一列全为 $1$，所以 $\boldsymbol w$ 的第一个分量是截距；上面的简式使用单位矩阵，实际上会把截距也一起惩罚。
 
-常见实现不惩罚截距。这时令
+乘上 $\frac{\partial z_i}{\partial w} = \tilde{x}_i$ 再汇总成矩阵：
 
 $$
-P=\operatorname{diag}(0,1,\ldots,1),
+\nabla_w \mathcal{L}_{\text{BCE}}(w) = \sum_{i=1}^{N} (\hat{p}_i - y_i)\tilde{x}_i = X^\top (\hat{p} - y)
 $$
 
-把正则项改成 $\lambda\boldsymbol w^\top P\boldsymbol w$，解析解相应变为
+这个梯度形式 $X^\top(\hat{p} - y)$ 和线性回归最小二乘的梯度 $X^\top(Xw - y)$ 在代数结构上一致——都是“**输入特征矩阵转置 $\times$（预测值 $-$ 真值）**”，而且二阶 Hessian $X^\top \mathrm{diag}(\hat{p}_i(1-\hat{p}_i)) X$ 同样半正定（凸优化问题，无局部极小陷阱），只是因为 $\hat{p} = \sigma(Xw)$ 里含指数非线性，令梯度等于 $0$ 解不出闭式公式，必须靠梯度下降或牛顿法迭代求解。
 
-$$
-\boldsymbol w^*
-=(Y^\top Y+\lambda P)^{-1}Y^\top\boldsymbol b.
-$$
+---
 
-下面继续推导课件所用、连截距一起惩罚的简式。求梯度：
+## 六、实战引导题
 
-$$
-\nabla J_\lambda(\boldsymbol w)
-=2Y^\top(Y\boldsymbol w-\boldsymbol b)
-+2\lambda\boldsymbol w.
-$$
+**思考与小练 1**：设一维无截距线性回归有 2 个样本：$(x_1 = 1, y_1 = 2)$ 与 $(x_2 = 1, y_2 = 4)$，现在不小心复制了一列完全相同的特征，得到二维设计矩阵 $X = \begin{bmatrix} 1 & 1 \\ 1 & 1 \end{bmatrix}$，$y = \begin{bmatrix} 2 \\ 4 \end{bmatrix}$。
+（1）验证普通正规方程 $X^\top X w = X^\top y$ 有无穷多解，并写出通解；
+（2）加入岭回归正则项（取 $\lambda = 2$），手算唯一闭式解 $w^*_{\text{Ridge}} = (X^\top X + \lambda I)^{-1} X^\top y$。
 
-令其为零：
+<details class="exam-answer">
+<summary>先自己试一下，再展开看推导与解答</summary>
 
-$$
-(Y^\top Y+\lambda I)\boldsymbol w^*
-=Y^\top\boldsymbol b,
-$$
+**思路切入**：两列完全共线是最直观的病态退化算例，先算 $X^\top X$ 看行列式是否为 $0$，再加上 $\lambda I = 2I$ 求逆。
 
-所以
+**完整解答**：
 
-$$
-\boldsymbol w^*
-=(Y^\top Y+\lambda I)^{-1}Y^\top\boldsymbol b.
-$$
+1. **普通最小二乘通解**：
+   计算 $X^\top X = \begin{bmatrix} 1 & 1 \\ 1 & 1 \end{bmatrix} \begin{bmatrix} 1 & 1 \\ 1 & 1 \end{bmatrix} = \begin{bmatrix} 2 & 2 \\ 2 & 2 \end{bmatrix}$，行列式 $\det(X^\top X) = 4 - 4 = 0$，不可逆。右侧 $X^\top y = \begin{bmatrix} 6 \\ 6 \end{bmatrix}$。方程组化简为一条直线 $2w_1 + 2w_2 = 6 \iff w_1 + w_2 = 3$，通解为 $w = [t,\ 3 - t]^\top\ (\forall t \in \mathbb{R})$（比如 $[10000, -9997]^\top$ 也是最优解，参数模长可任意失控）。
+2. **岭回归（$\lambda = 2$）唯一解**：
+   加上 $2I$ 后矩阵变为：
+   $$
+   X^\top X + 2I = \begin{bmatrix} 4 & 2 \\ 2 & 4 \end{bmatrix}, \qquad \det = 16 - 4 = 12 > 0
+   $$
+   求逆乘上 $X^\top y$：
+   $$
+   w^*_{\text{Ridge}} = \frac{1}{12} \begin{bmatrix} 4 & -2 \\ -2 & 4 \end{bmatrix} \begin{bmatrix} 6 \\ 6 \end{bmatrix} = \frac{1}{12} \begin{bmatrix} 12 \\ 12 \end{bmatrix} = \begin{bmatrix} 1 \\ 1 \end{bmatrix}
+   $$
+   岭回归挑出了对称均衡的唯一解，同时因惩罚项把 $w_1 + w_2$ 从 $3$ 适度收缩到了 $2$。
 
-这个解就是岭回归的解析形式。
+</details>
 
-### 两个极端值自检
+**思考与小练 2**：如果每一个训练样本 $(x_i, y_i)$ 的可信度不同，给定正权重 $\gamma_i > 0\ (i=1,\dots,N)$，定义**加权最小二乘**目标函数 $J_W(w) = \frac{1}{2}\sum_{i=1}^N \gamma_i (w^\top x_i - y_i)^2$。记对角权重矩阵 $G = \mathrm{diag}(\gamma_1, \dots, \gamma_N)$，请将其改写为紧凑矩阵二次型并推导出加权正规方程与闭式解（假设 $X$ 列满秩）。
 
-- 当 $\lambda=0$ 时，退化为普通最小二乘；
-- 当 $\lambda\to\infty$ 时，惩罚项主导，$\boldsymbol w^*$ 趋向零。
+<details class="exam-answer">
+<summary>先自己试一下，再展开看推导与解答</summary>
 
-$\lambda$ 不是越大越好。太小不能有效抑制高方差，太大又会把真正有用的权重一起压小，造成欠拟合。
+**思路切入**：利用对角矩阵性质 $\sum_{i=1}^N \gamma_i e_i^2 = e^\top G e$，按普通正规方程同样的步骤展开对 $w$ 求梯度。
 
-## 七、从线性回归到感知机和神经网络
+**完整解答**：
 
-线性回归输出加权和。感知机再接一个非线性函数：
+记残差向量 $e = Xw - y$，则：
 
 $$
-y=f\left(
-\sum_{i=0}^{n-1}w_ix_i-\theta
-\right).
+J_W(w) = \frac{1}{2} (Xw - y)^\top G (Xw - y) = \frac{1}{2}\big(w^\top X^\top G X w - 2 y^\top G X w + y^\top G y\big)
 $$
-
-这一步把连续预测扩展到线性分类。若把许多神经元按层连接，就得到前馈神经网络：输入经过隐藏层逐级变换，最后产生输出。
-
-训练多层网络时，仍然先定义误差 $E$，再计算参数对误差的梯度。反向传播并不是另一套优化目标，而是一种高效应用链式法则、把输出误差逐层传回去的方法；参数最终仍由梯度下降类算法更新。
 
-因此从线性回归到深层网络，最稳定的主线没有变：
+因为 $G^\top = G$，故 $(X^\top G X)^\top = X^\top G X$ 为实对称矩阵。对 $w$ 求梯度令其等于 $\mathbf{0}$：
 
 $$
-\text{参数化模型}
-\longrightarrow
-\text{损失函数}
-\longrightarrow
-\text{计算梯度}
-\longrightarrow
-\text{更新参数}.
+\nabla_w J_W(w) = X^\top G X w - X^\top G y = \mathbf{0} \implies X^\top G X w = X^\top G y
 $$
 
-## 八、不同数据结构催生不同网络
+由于所有 $\gamma_i > 0$，可写 $G = G^{1/2} G^{1/2}$，当 $X$ 列满秩时 $G^{1/2}X$ 亦列满秩，故 $X^\top G X$ 正定可逆，闭式解为：
 
-课件随后用几类结构展示“模型设计”如何随任务变化。这部分是后续深度学习课件的路线预告。
-
-### 卷积神经网络
-
-图像具有局部结构。卷积层让一个小滤波器在图像上滑动，用局部点积提取模式；最大池化缩小空间尺寸并保留显著响应。典型流程可以写成
-
 $$
-\text{图像}
-\to
-\text{卷积}
-\to
-\text{池化}
-\to\cdots\to
-\text{展平}
-\to
-\text{全连接输出}.
+w^*_W = (X^\top G X)^{-1} X^\top G y
 $$
-
-课件用一个 $6\times6$ 二值图像和 $3\times3$ 滤波器演示局部点积：滤波器会在与自身模式相似的局部位置产生较大响应。与普通全连接层相比，卷积复用同一组权重，更贴合图像中的平移结构。
 
-### 循环神经网络
+**易错提醒**：矩阵乘法不可随意交换顺序，不能把 $(X^\top G X)^{-1}$ 按 $(AB)^{-1} = B^{-1}A^{-1}$ 拆开，因为 $X \in \mathbb{R}^{N \times p}$ 不是方阵，无法单独求逆。
 
-RNN 面向序列数据。课件从 Jeffrey L. Elman 1990 年的工作引入隐藏状态：当前计算不仅使用当前输入，还使用上一步保存的上下文。
+</details>
 
-典型应用包括自然语言处理、时间序列预测、语音识别和视频分析。它的局限也很直接：长距离依赖难学，时间步之间顺序依赖而难以完全并行，并可能出现梯度消失或爆炸。
+**思考与小练 3**：设某二分类数据集线性完全可分（即存在方向 $u$ 使所有 $y_i=1$ 的样本满足 $u^\top \tilde{x}_i > 0$，所有 $y_i=0$ 的样本满足 $u^\top \tilde{x}_i < 0$）。若对此数据集训练**不加任何正则化**的 Logistic 回归，参数模长 $\lVert w \rVert_2$ 在梯度下降过程中会收敛到一个有限向量吗？为什么？
 
-### Transformer
+<details class="exam-answer">
+<summary>先自己试一下，再展开看推导与解答</summary>
 
-Transformer 由 2017 年的《Attention Is All You Need》引入。自注意力把序列元素映射为 Query、Key、Value，并计算每个元素与其他元素的关联，从而直接聚合全局上下文。
+**思路切入**：令权重沿着分开两类的方向 $w = c \cdot u$ 不断拉大倍数 $c \to +\infty$，观察每个样本预测概率 $\hat{p}_i$ 和交叉熵损失 $\mathcal{L}_{\text{BCE}}(c \cdot u)$ 会怎么变。
 
-课件以“我想吃酸菜鱼”为例：每个词先转成词向量，再分别生成 Query、Key、Value；某个词的 Query 与所有词的 Key 计算注意力分数，归一化后对 Value 加权求和，得到已经融合整句上下文的新表示。“吃”不再只依赖相邻位置，而可以直接关注“酸菜鱼”。
+**完整解答**：
 
-相较只沿时间逐步传递状态的 RNN，自注意力更容易捕捉远距离关系，也更适合并行计算。单一注意力可能只看到一种关系，多头注意力则让模型在多个子空间中提取不同依赖。
+**不会收敛到任何有限向量，$\lVert w \rVert_2$ 会推向 $+\infty$。**
 
-## 九、线性回归提供的机器学习骨架
+原因分析：取能分开两类的方向 $u$，考虑射线 $w(c) = c \cdot u\ (c > 0)$：
 
-课件最后用线性回归总结五个贯穿全课的问题：
+- 对每个正类样本（$y_i = 1$），有 $u^\top \tilde{x}_i > 0$。当倍数 $c \to +\infty$ 时，$c u^\top \tilde{x}_i \to +\infty$，于是 $\hat{p}_i = \sigma(c u^\top \tilde{x}_i) \to 1$，单样本损失 $-\ln \hat{p}_i \to 0^+$；
+- 对每个负类样本（$y_i = 0$），有 $u^\top \tilde{x}_i < 0$。当 $c \to +\infty$ 时，$c u^\top \tilde{x}_i \to -\infty$，于是 $1 - \hat{p}_i \to 1$，单样本损失 $-\ln(1 - \hat{p}_i) \to 0^+$。
 
-1. **模型设计**：假设函数长什么样，如何利用数据自身的结构；
-2. **可学习性**：有限样本能否支撑对未知数据的可靠预测；
-3. **目标函数**：用什么量衡量模型好坏；
-4. **优化方法**：闭式解、批量梯度、随机梯度还是小批量更新；
-5. **正则化**：如何在拟合训练数据与控制模型复杂度之间平衡。
+但对任何有限的 $c < \infty$，由于 $0 < \sigma(z) < 1$ 严格达不到 $0$ 或 $1$，总损失 $\mathcal{L}_{\text{BCE}}(w)$ 永远严格大于 $0$，其下确界 $0$ 只能在无穷远处 $\lVert w \rVert_2 \to +\infty$ 逼近。工程实现（如 `scikit-learn` 的 `LogisticRegression`）默认开启 $L_2$ 正则化惩罚 $\frac{\lambda}{2}\lVert w \rVert_2^2$，正是为了拉住权重模长，保证即便数据完全线性可分也有唯一有限的最优解。
 
-最小二乘之所以值得从头推导，不只是因为它能拟合一条直线，而是因为后面的感知机、神经网络、CNN、RNN 和 Transformer 都会重复这副骨架，只是模型和损失越来越复杂，求解从解析式变成大规模迭代。
+</details>

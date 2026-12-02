@@ -1,404 +1,236 @@
 ---
-title: "第八讲 · 线性判别函数"
-description: "建立线性判别函数与决策边界，梳理感知器准则、最小平方误差、梯度更新及多类线性分类"
+title: "第八讲 · 线性判别函数、感知机与 Fisher 线性判别"
+description: "拆解线性决策超平面的法向量与几何距离公式，完整推导感知机误分类更新、MSE 伪逆解、Fisher 线性判别（LDA）广义瑞利商手算及多类扩展"
 date: 2026-08-23
-tags: ["AI"]
+updated: 2026-12-03
+tags: ["AI", "数学"]
 ---
 
-贝叶斯分类器从概率分布出发：先估计每一类怎样生成数据，再计算后验概率。现实中，准确估计高维概率密度往往很难。另一条路线是：**先规定决策边界的形式，再直接从样本中学习边界参数。**
+第四讲我们站在生成模型视角，先假设每类样本服从某种概率密度 $p(x \mid \omega_i)$ 再用贝叶斯公式反推决策面；可如果手头只有百来个高维样本，连分布长什么样都不知道，硬去估概率密度容易产生很大误差。
 
-线性判别函数是这条路线最基本的模型。它计算便宜、几何意义清楚，也是感知机、神经网络、支持向量机等方法的起点；AdaBoost 可以线性组合弱分类器，核方法则尝试在映射后的空间中恢复线性可分结构。
+那干脆跳过概率密度，直接在 $d$ 维特征空间 $\mathbb{R}^d$ 里假设**决策分界面就是一个平直的超平面**，设计一个目标准则直接把法向量 $w$ 和截距 $w_0$ 定下来——这就是**线性判别函数（Linear Discriminant Functions）**的思路。这一讲是第十讲支持向量机（SVM）和第九讲神经网络的前置基础：我们先把超平面有向几何距离的每一个符号拆清楚，再对比**感知机准则**、**最小平方误差准则**，重点推透有监督线性降维方法 **Fisher 线性判别（LDA）与广义瑞利商**，并给出二维小样本矩阵求逆手算。
 
-## 一、从一个分数到一个分类面
+---
 
-对 $d$ 维样本 $\mathbf x$，两类线性判别函数写成
+## 一、线性判别函数的几何解剖：法向量、原点截距与点面距离
 
-$$
-g(\mathbf x)=\mathbf w^{\mathsf T}\mathbf x+b.
-$$
-
-- $\mathbf w=(w_1,\ldots,w_d)^{\mathsf T}$ 是权向量；
-- $b$ 是偏置，也可看作阈值；
-- $g(\mathbf x)$ 是样本的判别分数。
-
-分类规则为
-
-$$
-\begin{cases}
-g(\mathbf x)>0,&\mathbf x\in\omega_1,\\
-g(\mathbf x)<0,&\mathbf x\in\omega_2,\\
-g(\mathbf x)=0,&\text{位于边界，可任意判定或拒绝。}
-\end{cases}
-$$
-
-决策边界是
-
-$$
-H:\ \mathbf w^{\mathsf T}\mathbf x+b=0,
-$$
-
-在二维是直线，在三维是平面，在更高维是超平面。
-
-## 二、几何意义：投影、法向量与距离
-
-若边界上有两点 $\mathbf s_1,\mathbf s_2$，则
-
-$$
-\mathbf w^{\mathsf T}\mathbf s_1+b=0,\qquad
-\mathbf w^{\mathsf T}\mathbf s_2+b=0.
-$$
-
-两式相减得到
-
-$$
-\mathbf w^{\mathsf T}(\mathbf s_1-\mathbf s_2)=0.
-$$
-
-边界内任意方向 $\mathbf s_1-\mathbf s_2$ 都与 $\mathbf w$ 正交，所以 $\mathbf w$ 是边界的法向量。分类器实际上先把 $\mathbf x$ 投影到 $\mathbf w$ 的方向，再用阈值切开这条数轴。
-
-点 $\mathbf x$ 到边界的带符号距离为
-
-$$
-r=\frac{\mathbf w^{\mathsf T}\mathbf x+b}{\|\mathbf w\|}.
-$$
-
-因此 $g(\mathbf x)$ 本身不是几何距离，除非 $\|\mathbf w\|=1$；但它的符号决定区域，绝对值在固定 $\mathbf w$ 下反映离边界多远。
-
-例如
-
-$$
-g(\mathbf x)=-2x_1+1
-$$
-
-的边界是 $x_1=0.5$。点 $(0,0),(0,1)$ 得正分，点 $(1,0),(1,1)$ 得负分，正好把两类分开。
-
-## 三、齐次化与“广义线性”
-
-把常数 1 附加到样本末尾：
-
-$$
-\mathbf y=
-\begin{bmatrix}
-\mathbf x\\1
-\end{bmatrix},\qquad
-\mathbf a=
-\begin{bmatrix}
-\mathbf w\\b
-\end{bmatrix},
-$$
-
-就有
-
-$$
-g(\mathbf x)=\mathbf a^{\mathsf T}\mathbf y.
-$$
-
-这样所有参数都进入同一个点积，原空间中不一定过原点的超平面，变成增广空间中过原点的齐次超平面。
-
-“线性”还可以是**对变换后的特征线性**。例如三次函数
-
-$$
-g(x)=x^3+2x^2+3x+4
-$$
-
-令
-
-$$
-\mathbf y=(1,x,x^2,x^3)^{\mathsf T},\qquad
-\mathbf a=(4,3,2,1)^{\mathsf T},
-$$
-
-便有 $g(x)=\mathbf a^{\mathsf T}\mathbf y$。它在原始 $x$ 空间中是非线性的，在多项式特征空间中却仍是线性判别。
-
-三维空间的一般二次曲面需要
-
-$$
-\mathbf y=(x_1^2,x_2^2,x_3^2,x_1x_2,x_1x_3,x_2x_3,x_1,x_2,x_3,1)^{\mathsf T},
-$$
-
-共 10 维。这个思想解释了许多非线性方法的共同结构：先映射特征，再在线性空间里学习参数。
-
-## 四、线性分类器设计的共同框架
-
-给定训练集 $K=\{\mathbf x_1,\ldots,\mathbf x_N\}$，设计过程可以统一成三步：
-
-1. 假定模型形式，例如 $g(\mathbf x)=\mathbf w^{\mathsf T}\mathbf x+b$；
-2. 选准则函数 $J(K,\mathbf w,b)$，把“什么叫分得好”写成数学目标；
-3. 用解析法或迭代优化寻找目标最优的参数。
+对两类分类问题（类别 $\omega_1$ 与 $\omega_2$），给定输入特征向量 $x = [x_1, \dots, x_d]^\top \in \mathbb{R}^d$，线性判别函数定义为：
 
-不同方法真正的区别，往往不在判别函数形式，而在“好边界”的定义：Fisher 希望类间远、类内紧；感知机只惩罚错分样本；最小平方误差希望输出接近预设目标值。
-
-## 五、Fisher 线性判别：投影后远而且紧
-
-只让两类均值投影得足够远还不够。如果同一类投影后铺得很散，两类仍可能严重重叠。Fisher 准则同时要求：
-
-- 两类投影均值尽量远；
-- 每类投影内部尽量紧凑。
-
-设两类样本集合为 $K_1,K_2$，均值向量为
-
-$$
-\mathbf m_i=\frac{1}{N_i}\sum_{\mathbf x\in K_i}\mathbf x.
-$$
-
-类内离散矩阵为
-
 $$
-S_i=\sum_{\mathbf x\in K_i}
-(\mathbf x-\mathbf m_i)(\mathbf x-\mathbf m_i)^{\mathsf T},
+g(x) = w^\top x + w_0 = \sum_{i=1}^{d} w_i x_i + w_0
 $$
 
-总类内离散矩阵与类间离散矩阵为
+分类规则：若 $g(x) > 0$ 判为 $\omega_1$；若 $g(x) < 0$ 判为 $\omega_2$；若 $g(x) = 0$ 则落在**决策面（Decision Surface）$H = \{x \in \mathbb{R}^d : w^\top x + w_0 = 0\}$** 上。
 
-$$
-S_W=S_1+S_2,\qquad
-S_B=(\mathbf m_1-\mathbf m_2)(\mathbf m_1-\mathbf m_2)^{\mathsf T}.
-$$
+先把期末填空题常考的维度对应记牢（2025 秋期末填空第 1 题原题）：
 
-投影 $y=\mathbf w^{\mathsf T}\mathbf x$ 后，两类均值差的平方为 $\mathbf w^{\mathsf T}S_B\mathbf w$，类内总离散度为 $\mathbf w^{\mathsf T}S_W\mathbf w$。Fisher 准则是 Rayleigh 商：
+- 在**一维特征空间（$d=1$）**中，$w_1 x_1 + w_0 = 0$ 决策面表现为**一个点** $x_1 = -w_0/w_1$；
+- 在**二维特征空间（$d=2$）**中，决策面表现为**一条直线**；
+- 在**三维特征空间（$d=3$）**中，决策面表现为**一个平面**；
+- 在一般 **$d$ 维特征空间**中，决策面是 **$d - 1$ 维超平面**，它把整个 $\mathbb{R}^d$ 切成正负两个半空间。
 
-$$
-J_F(\mathbf w)=
-\frac{\mathbf w^{\mathsf T}S_B\mathbf w}
-{\mathbf w^{\mathsf T}S_W\mathbf w}.
-$$
+下面推导后面 SVM 最大间隔每一步都要用到的几何公式：**空间中任意一点 $x$ 到决策超平面 $H$ 的有向几何距离 $r$ 等于多少？**
 
-用拉格朗日乘子求极值，可得最佳方向与
+1. **为什么 $w$ 垂直于超平面且指向正半区**：在超平面 $H$ 上任取两点 $x_a, x_b$，代入满足 $w^\top x_a + w_0 = 0$ 且 $w^\top x_b + w_0 = 0$。两式相减得 $w^\top (x_a - x_b) = 0$，说明权重向量 $w$ 与超平面内的任意方向向量都正交，即 **$w$ 是超平面的法向量**，记指向正区（$g(x)>0$ 一侧）的单位法向量为 $u = \frac{w}{\lVert w \rVert_2}$。
+2. **分解任意点 $x$**：从空间任意点 $x$ 向超平面 $H$ 作垂线，设垂足为 $x_p \in H$，有向距离为标量 $r$（$x$ 在正侧时 $r > 0$，负侧时 $r < 0$）。由向量加法有：
 
-$$
-\mathbf w^*=S_W^{-1}(\mathbf m_1-\mathbf m_2)
-$$
+   $$
+   x = x_p + r \frac{w}{\lVert w \rVert_2}
+   $$
 
-同方向。若 $S_W$ 不可逆，可使用正则化 $S_W+\lambda I$ 或伪逆。
+3. **代入 $g(x)$ 消掉垂足 $x_p$**（垂足在超平面上，故 $w^\top x_p + w_0 = 0$）：
 
-这个式子很好理解：$\mathbf m_1-\mathbf m_2$ 指向两类中心连线；$S_W^{-1}$ 再根据类内分散形状重新缩放方向，避免投到噪声特别大的轴上。
+   $$
+   g(x) = w^\top \left(x_p + r \frac{w}{\lVert w \rVert_2}\right) + w_0 = \underbrace{(w^\top x_p + w_0)}_{= 0} + r \frac{w^\top w}{\lVert w \rVert_2} = r \lVert w \rVert_2
+   $$
 
-方向确定后还要选阈值。若类别规模与代价相当，可以用投影均值中点：
+   移项即得**点 $x$ 到超平面的有向几何距离 $r$ 与无向欧氏距离 $d(x, H)$**：
 
 $$
-b=-\frac{1}{2}\mathbf w^{\mathsf T}(\mathbf m_1+\mathbf m_2).
+r = \frac{g(x)}{\lVert w \rVert_2} = \frac{w^\top x + w_0}{\lVert w \rVert_2}, \qquad d(x, H) = \frac{\lvert w^\top x + w_0 \rvert}{\lVert w \rVert_2}
 $$
 
-若两类先验概率、样本数或错误代价不同，阈值还应相应移动；Fisher 方向解决的是“往哪里投影”，阈值解决的是“在投影轴哪里切开”，二者不要混成一步。
+特别地，把坐标原点 $x = \mathbf{0}$ 代进去，原点到超平面的有向距离就是 $r_0 = \frac{w_0}{\lVert w \rVert_2}$：
 
-### Fisher 算例
+- 若 $w_0 = 0$，超平面穿过坐标原点；
+- 若 $w_0 > 0$，原点本身满足 $g(\mathbf{0}) = w_0 > 0$ 处在正侧；若 $w_0 < 0$，原点处在负侧。
 
-课件给出
+---
 
-$$
-\mathbf m_1=(2,0)^{\mathsf T},\qquad
-\mathbf m_2=(2,2)^{\mathsf T},
-$$
+## 二、增广齐次化、规范化与感知机准则函数
 
-$$
-S_1=
-\begin{bmatrix}1&1/2\\1/2&1\end{bmatrix},\qquad
-S_2=
-\begin{bmatrix}1&-1/2\\-1/2&1\end{bmatrix}.
-$$
+为了在推导线性分类算法时把 $w$ 和 $w_0$ 合在一起优化，张宝昌老师课件引入了**齐次增广与负类翻转规范化（Sample Normalization）**两步预处理：
 
-于是
+1. **齐次增广（升到 $d+1$ 维过原点空间）**：令增广权向量 $a = [w_0, w_1, \dots, w_d]^\top \in \mathbb{R}^{d+1}$，增广样本向量 $y = [1, x_1, \dots, x_d]^\top \in \mathbb{R}^{d+1}$，于是仿射函数变成纯内积 $g(x) = a^\top y$（在 $d+1$ 维空间里变成了**过原点的超平面**）；
+2. **负类翻转规范化**：原本对 $\omega_1$ 类要求 $a^\top y_i > 0$，对 $\omega_2$ 类要求 $a^\top y_i < 0$。我们干脆把所有属于负类 $\omega_2$ 的增广向量**整体乘上 $-1$**（即令 $y'_i = -y_i,\ \forall x_i \in \omega_2$；正类保持 $y'_i = y_i$）。由于 $(-a^\top y_i < 0) \iff (a^\top (-y_i) > 0)$，翻转之后，**两类样本被全部正确分类的充要条件统一成一行**：
 
 $$
-S_W=
-\begin{bmatrix}2&0\\0&2\end{bmatrix},\qquad
-\mathbf w^*=S_W^{-1}(\mathbf m_1-\mathbf m_2)
-=(0,-1)^{\mathsf T}.
+a^\top y'_i > 0, \qquad \forall i = 1, 2, \dots, N
 $$
-
-投影均值的中点给出 $b=1$，所以
 
-$$
-g(\mathbf x)=-x_2+1,\qquad H:x_2=1.
-$$
+（若不翻转样本，等价写法是保留原增广特征 $\tilde{x}_i$ 并引入双极性标签 $z_i \in \{+1, -1\}$，要求 $z_i (a^\top \tilde{x}_i) > 0$——两种记号同构，看清题干约定即可。）
 
-把两类均值代入，$g(2,0)=1>0$、$g(2,2)=-1<0$，方向与类别约定一致。
+在这个规范化空间里，怎么设计准则函数搜索解向量 $a$？
 
-## 六、感知器准则：只修正分错的样本
+### 1. 感知机准则（Perceptron Criterion，Rosenblatt 1957）
 
-先把第二类增广样本取反，得到规范化样本
+如果直接数“分错了几个点”（0-1 损失），它是分段常数阶梯，处处梯度为 $0$ 没法求导。感知机的做法是：**对已经分对的点（$a^\top y'_i > 0$）不罚；只把当前分错（或落在边界上，$a^\top y'_i \le 0$）的那批样本集合记为 $\mathcal{Y}_k$，累加它们离正确半空间的违背量 $(-a^\top y'_i \ge 0)$**：
 
 $$
-\mathbf y'_i=
-\begin{cases}
-\mathbf y_i,&\mathbf x_i\in\omega_1,\\
--\mathbf y_i,&\mathbf x_i\in\omega_2.
-\end{cases}
+J_p(a) = \sum_{y'_i \in \mathcal{Y}_k} (-a^\top y'_i) \ge 0
 $$
 
-这样，无论原类别是什么，正确分类都统一写成
+对 $a$ 求梯度得到 $\nabla_a J_p(a) = -\sum_{y'_i \in \mathcal{Y}_k} y'_i$，顺着负梯度方向更新（学习率 $\eta > 0$）：
 
-$$
-\mathbf a^{\mathsf T}\mathbf y'_i>0.
-$$
+- **批处理感知机更新**：$a^{(k+1)} = a^{(k)} + \eta \sum_{y'_i \in \mathcal{Y}_k} y'_i$（把所有当前分错的规范化样本向量加到权向量上）；
+- **单样本逐次修正（固定增量取 $\eta = 1$）**：轮流检查样本，一旦遇到满足 $a^\top y'_i \le 0$ 的误分类点，当场执行 $a \leftarrow a + y'_i$（未翻转记号下即 $w \leftarrow w + z_i x_i,\ b \leftarrow b + z_i$）。几何上看，加上 $y'_i$ 之后的新内积变成 $(a + y'_i)^\top y'_i = a^\top y'_i + \lVert y'_i \rVert_2^2 > a^\top y'_i$，权向量朝让 $y'_i$ 变正的方向转过去了一截。
 
-记当前被错分或落在边界上的规范化样本集合为 $Y_k$。感知器准则为
-
-$$
-J_P(\mathbf a)=
-\sum_{\mathbf y\in Y_k}
-(-\mathbf a^{\mathsf T}\mathbf y).
-$$
+**感知机收敛性定理（Novikoff）与局限**：
 
-它只累加错分样本的负分数。梯度为
+- 若训练集**线性可分**，感知机单样本算法保证在**有限步**内停机（设存在单位解 $\lVert \hat{a} \rVert = 1$ 使所有样本裕度 $\hat{a}^\top y'_i \ge \gamma > 0$，且样本最大模长 $\lVert y'_i \rVert \le R$，则总误分修正次数不超过 $(R/\gamma)^2$ 次），但找到的解依赖于初值与样本喂入顺序，**解不唯一且往往紧贴某个样本边缘，泛化间隔没保障**；
+- 若训练集**线性不可分**（哪怕只混进 1 个标错的噪声点，或是异或 XOR 数据），单样本感知机**不会收敛**，权向量会在冲突点之间循环震荡。
 
-$$
-\nabla J_P(\mathbf a)=-\sum_{\mathbf y\in Y_k}\mathbf y,
-$$
+### 2. 最小平方误差准则（MSE / 伪逆法）
 
-所以批量更新是
+感知机只看分错的点，而 MSE 准则给**全部 $N$ 个规范化样本**都指定一个正的目标裕度向量 $b = [b_1, \dots, b_N]^\top > \mathbf{0}$（例如全取 $1$，即 $b = \mathbf{1}$），把不等式组 $Y a > \mathbf{0}$ 变成等式最小二乘拟合 $J_s(a) = \frac{1}{2}\lVert Y a - b \rVert_2^2$，直接套第三讲伪逆闭式解 $a^* = (Y^\top Y)^{-1} Y^\top b = Y^\dagger b$。它一步出结果且在线性不可分时也能给出折中超平面，但由于强迫远端早已分对的点也要贴近 $a^\top y'_i = 1$，即使数据原本线性可分，固定 $b = \mathbf{1}$ 算出来的 MSE 超平面**也未必能把两类 100% 切开**（Ho-Kashyap 算法通过交替更新权向量 $a$ 与正裕度向量 $b > \mathbf{0}$ 修正了这一缺陷）。
 
-$$
-\mathbf a_{k+1}
-=\mathbf a_k+\eta_k\sum_{\mathbf y\in Y_k}\mathbf y.
-$$
+---
 
-也可以每遇到一个错分样本就立即更新：
+## 三、Fisher 线性判别分析（LDA）：广义瑞利商与矩阵手算
 
-$$
-\mathbf a\leftarrow\mathbf a+\eta\mathbf y.
-$$
+换一个视角看线性分类：$g(x) = w^\top x + w_0$ 里的内积 $z = w^\top x$，几何上就是把高维空间 $\mathbb{R}^d$ 里的所有样本点，正交投影到方向为 $w$ 的**一维直线**上变成标量 $z$，然后再在一维直线上选个阈值点 $-w_0$ 切分。
 
-为什么这会改善当前样本？更新后
+既然是往一维直线上做**有监督降维投影**，选什么方向 $w$ 才能让投下来的红蓝两类点最容易被切开？
 
-$$
-(\mathbf a+\eta\mathbf y)^{\mathsf T}\mathbf y
-=\mathbf a^{\mathsf T}\mathbf y+\eta\|\mathbf y\|^2,
-$$
+初学容易觉得：“让两类中心均值 $\mu_1, \mu_2$ 投影后的距离 $\lvert \tilde{\mu}_1 - \tilde{\mu}_2 \rvert = \lvert w^\top (\mu_1 - \mu_2) \rvert$ 最大就行了，直接连两类均值中心 $w = \mu_1 - \mu_2$。”
+这样并不可行。想象二维平面上有两条斜着拉得很扁的平行椭圆点云：如果顺着两个椭圆中心连线投影，虽然均值中心拉开了，但每个椭圆自身沿着这个方向的方差很大，两团投影在一维轴上严重重叠；反过来如果**垂直于椭圆长轴**投影，虽然均值距离稍短一点，但每团点各自缩成了一个很紧的窄区间，中间留出清晰的空白带。
 
-分数一定向正方向移动。
+英国统计学家 R. A. Fisher 在 1936 年抓住了要害（2025 秋期末填空第 5 题原题）：**有监督投影方向必须同时满足“不同类的均值中心尽可能分开（类间散度大）”且“同一类内部样本尽可能紧凑（类内散度小）”，即最大化类间散度矩阵与类内散度矩阵二次型的比值（瑞利商）！**
 
-对课件中的四个点，增广并规范化后为
+我们把这句话一步步写成矩阵（设第 $k \in \{1, 2\}$ 类样本集为 $\mathcal{D}_k$，样本数为 $N_k$）：
 
-$$
-(0,0,1),\ (0,1,1),\ (-1,0,-1),\ (-1,-1,-1).
-$$
+1. **原高维空间均值与散度矩阵**：
+   - 类均值向量：$\mu_k = \frac{1}{N_k}\sum_{x \in \mathcal{D}_k} x\quad (k=1,2)$；
+   - 第 $k$ 类类内散度矩阵：$S_k = \sum_{x \in \mathcal{D}_k} (x - \mu_k)(x - \mu_k)^\top \in \mathbb{R}^{d \times d}$；
+   - **总类内散度矩阵（Within-class Scatter Matrix）**：$S_W = S_1 + S_2$（实对称半正定，当样本充足不退化时正定可逆）；
+   - **类间散度矩阵（Between-class Scatter Matrix）**：$S_B = (\mu_1 - \mu_2)(\mu_1 - \mu_2)^\top \in \mathbb{R}^{d \times d}$（两个列向量的外积，**秩至多为 $1$**）。
+2. **投影到一维直线 $z = w^\top x$ 后的标量统计量**：
+   - 投影后均值差平方：$(\tilde{\mu}_1 - \tilde{\mu}_2)^2 = \big(w^\top(\mu_1 - \mu_2)\big)^2 = w^\top (\mu_1 - \mu_2)(\mu_1 - \mu_2)^\top w = w^\top S_B w$；
+   - 投影后第 $k$ 类类内散度：$\tilde{s}_k^2 = \sum_{x \in \mathcal{D}_k}(w^\top x - w^\top \mu_k)^2 = w^\top S_k w$，两类之和为 $\tilde{s}_1^2 + \tilde{s}_2^2 = w^\top S_W w$。
+3. **建立 Fisher 准则函数（广义瑞利商 Generalized Rayleigh Quotient）并求导**：
 
-参数
+   $$
+   \max_{w \ne \mathbf{0}} J(w) = \frac{(\tilde{\mu}_1 - \tilde{\mu}_2)^2}{\tilde{s}_1^2 + \tilde{s}_2^2} = \frac{w^\top S_B w}{w^\top S_W w}
+   $$
 
-$$
-\mathbf a=(-2,0,1)^{\mathsf T}
-$$
+   注意尺度不变性：若把 $w$ 放大任意非零倍数 $\alpha w$，分子分母同乘 $\alpha^2$ 约掉，说明 **$J(w)$ 只跟 $w$ 的方向有关，跟模长无关**。因此求最大值等价于固定分母 $w^\top S_W w = 1$ 最大化分子 $w^\top S_B w$。构造拉格朗日函数 $\mathcal{L}(w, \lambda) = w^\top S_B w - \lambda(w^\top S_W w - 1)$，对 $w$ 求导令其为 $\mathbf{0}$：
 
-与四个规范化样本的点积都等于 1，因此是一个解；对应边界仍是 $-2x_1+1=0$。
+   $$
+   2 S_B w - 2 \lambda S_W w = \mathbf{0} \implies S_B w = \lambda S_W w \implies S_W^{-1} S_B w = \lambda w
+   $$
 
-感知器收敛定理有一个关键前提：训练集线性可分。若类别重叠，错分集合永远不可能清空，原始算法会持续振荡；这时必须接受软错误、换损失函数或引入非线性特征。
+   在二分类 Fisher 判别里，**连特征值都不用解**。把 $S_B = (\mu_1 - \mu_2)(\mu_1 - \mu_2)^\top$ 代进去看括号结合律：
 
-## 七、最小平方误差：让判别输出接近目标
+   $$
+   (\mu_1 - \mu_2) \underbrace{\big[(\mu_1 - \mu_2)^\top w\big]}_{\text{标量常数 } c} = \lambda S_W w \implies w = \frac{c}{\lambda} S_W^{-1}(\mu_1 - \mu_2)
+   $$
 
-把所有规范化增广样本作为矩阵的行：
+   既然只关心投影轴的方向，正比例常数 $\frac{c}{\lambda}$ 直接省去，得到 **Fisher 最优投影方向闭式公式**：
 
 $$
-Y=
-\begin{bmatrix}
-(\mathbf y'_1)^{\mathsf T}\\
-\vdots\\
-(\mathbf y'_N)^{\mathsf T}
-\end{bmatrix}.
+w^* = S_W^{-1}(\mu_1 - \mu_2)
 $$
 
-理想情况下希望 $Y\mathbf a>0$。MSE 方法进一步指定一个各分量都为正的目标向量 $\mathbf b$，希望
-
-$$
-Y\mathbf a\approx\mathbf b.
-$$
+（推广到 $C$ 个类别时，定义总体均值 $\mu$，$S_B = \sum_{c=1}^C N_c (\mu_c - \mu)(\mu_c - \mu)^\top$，由于 $C$ 个中心向量受 $\sum N_c(\mu_c - \mu) = \mathbf{0}$ 一条线性约束，**$\mathrm{rank}(S_B) \le C - 1$**，因此广义特征问题 $S_W^{-1}S_B w = \lambda w$ 最多只有 **$C - 1$ 个非零特征值**，**$C$ 类 LDA 降维的维数上限永远是 $C - 1$**。）
 
-平方误差准则为
+### 完整数值手算：4 个二维点求 Fisher 投影轴
 
-$$
-J_S(\mathbf a)=\|Y\mathbf a-\mathbf b\|_2^2.
-$$
+给定正类 $\mathcal{D}_1 = \{(1, 2)^\top,\ (2, 3)^\top\}$，负类 $\mathcal{D}_2 = \{(3, 2)^\top,\ (4, 1)^\top\}$，手算最优投影方向 $w^*$：
 
-令梯度为零：
+1. **求两类均值**：$\mu_1 = \begin{bmatrix} 1.5 \\ 2.5 \end{bmatrix}$，$\mu_2 = \begin{bmatrix} 3.5 \\ 1.5 \end{bmatrix}$，均值差 $\mu_1 - \mu_2 = \begin{bmatrix} -2 \\ 1 \end{bmatrix}$。
+2. **求类内散度矩阵 $S_1, S_2$ 与 $S_W$**：
+   - 第 1 类去均值向量为 $[-0.5, -0.5]^\top$ 和 $[0.5, 0.5]^\top$，外积相加得 $S_1 = \begin{bmatrix} 0.5 & 0.5 \\ 0.5 & 0.5 \end{bmatrix}$；
+   - 第 2 类去均值向量为 $[-0.5, 0.5]^\top$ 和 $[0.5, -0.5]^\top$，外积相加得 $S_2 = \begin{bmatrix} 0.5 & -0.5 \\ -0.5 & 0.5 \end{bmatrix}$；
+   - 相加得 $S_W = S_1 + S_2 = \begin{bmatrix} 1 & 0 \\ 0 & 1 \end{bmatrix} = I_2$。
+3. **求逆得 $w^*$**：$w^* = S_W^{-1}(\mu_1 - \mu_2) = I_2 \begin{bmatrix} -2 \\ 1 \end{bmatrix} = \begin{bmatrix} -2 \\ 1 \end{bmatrix}$（单位化为 $\frac{1}{\sqrt{5}}[-2, 1]^\top$）。投影验证：$\mathcal{D}_1$ 投到 $w^*$ 得 $0, -1$；$\mathcal{D}_2$ 投到 $w^*$ 得 $-4, -7$，两类清晰分离。
 
-$$
-\nabla J_S(\mathbf a)
-=2Y^{\mathsf T}(Y\mathbf a-\mathbf b)=0.
-$$
+---
 
-若 $Y^{\mathsf T}Y$ 可逆，解析解为
+## 四、二分类扩到多分类的三种方式与“模糊区”问题
 
-$$
-\mathbf a^*=(Y^{\mathsf T}Y)^{-1}Y^{\mathsf T}\mathbf b
-=Y^+\mathbf b,
-$$
+手头只有二分类线性判别器时，遇到 $C > 2$ 个类别怎么组合？张宝昌老师课件对比了三种拆法及其会不会产生“模糊死区（Ambiguous Region）”：
 
-其中 $Y^+$ 是 Moore-Penrose 伪逆。更一般时直接用伪逆表达仍成立。
+1. **一对其余（One-vs-Rest, OvR）**：训练 $C$ 个二分类器，第 $k$ 个把 $\omega_k$ 当正类、其余全部 $C-1$ 类合起来当负类。**缺点**：既存在所有分类器都输出负号的“全拒区”，也存在两个分类器同时输出正号的“重叠冲突区”（工程上改比连续实数分数大小化解）；
+2. **一对一（One-vs-One, OvO）**：每两个类别之间单独训一个二分类器，共需 **$\frac{C(C-1)}{2}$ 个**分类器，预测时投票。当投票出现循环平局（如 $1>2,\ 2>3,\ 3>1$）时同样会产生三角形模糊区；
+3. **直接设计 $C$ 个线性机器（多类线性判别函数）**：直接维护 $C$ 个实值线性打分函数 $g_k(x) = w_k^\top x + w_{k0}\ (k=1,\dots,C)$，谁分最高归谁：$\hat{y} = \arg\max_{1 \le k \le C} g_k(x)$。任意两类 $\omega_i, \omega_j$ 的交界面就是超平面 $(w_i - w_j)^\top x + (w_{i0} - w_{j0}) = 0$，它把整个空间划分成 $C$ 个凸多面体决策域，**除了测度为零的分界线外完全消除了一切模糊区**。
 
-数据很大时不必显式求逆，可以做批量梯度下降：
+---
 
-$$
-\mathbf a_{k+1}
-=\mathbf a_k-\eta_kY^{\mathsf T}(Y\mathbf a_k-\mathbf b),
-$$
+## 五、实战引导题
 
-或对单个样本做更新：
+**思考与小练 1**：设三维空间中的线性分类超平面方程为 $2x_1 - 2x_2 + x_3 - 6 = 0$，规定 $g(x) = 2x_1 - 2x_2 + x_3 - 6 > 0$ 为正类 $\omega_1$。
+（1）求坐标原点 $\mathbf{0}$ 到该超平面的欧氏距离，并判断原点属于正类侧还是负类侧；
+（2）求测试点 $x^* = (4, 1, 5)^\top$ 到该超平面的有向几何距离 $r$ 以及它在超平面上的正交垂足坐标 $x_p$。
 
-$$
-\mathbf a_{k+1}
-=\mathbf a_k+\eta_k
-(b_k-\mathbf a_k^{\mathsf T}\mathbf y'_k)\mathbf y'_k.
-$$
+<details class="exam-answer">
+<summary>先自己试一下，再展开看推导与解答</summary>
 
-MSE 与感知器的区别是：感知器只关心符号是否正确，MSE 还要求分数靠近指定数值。课件给出的等价构造是：第一类的 $N_1$ 个目标值都取 $N/N_1$，规范化后的第二类 $N_2$ 个目标值都取 $N/N_2$。在这一特定选择下，二类 MSE 解可以与 Fisher 方向等价；但一般情况下，两者优化目标并不相同。
+**思路切入**：先算法向量模长 $\lVert w \rVert_2 = \sqrt{2^2 + (-2)^2 + 1^2} = 3$，直接套 $r = g(x)/\lVert w \rVert_2$ 与 $x_p = x^* - r \frac{w}{\lVert w \rVert_2}$。
 
-## 八、多类别怎样推广
+**完整解答**：
 
-常见方案有三种：
+1. **原点距离与侧别**：$w = [2, -2, 1]^\top$，$\lVert w \rVert_2 = \sqrt{4 + 4 + 1} = 3$，$w_0 = -6$。
+   在原点处 $g(\mathbf{0}) = -6 < 0$，故原点处于**负类 $\omega_2$ 侧**；欧氏距离为 $\frac{\lvert -6 \rvert}{3} = 2$。
+2. **测试点距离与垂足**：
+   代入 $x^* = (4, 1, 5)^\top$：$g(x^*) = 2(4) - 2(1) + 1(5) - 6 = 8 - 2 + 5 - 6 = +5 > 0$（正类侧）。
+   有向几何距离为：
 
-### 多个判别函数直接竞争
+   $$
+   r = \frac{g(x^*)}{\lVert w \rVert_2} = \frac{5}{3}
+   $$
 
-为每类学习一个
+   正交垂足为：
 
-$$
-g_i(\mathbf x)=\mathbf w_i^{\mathsf T}\mathbf x+b_i,
-$$
+   $$
+   x_p = x^* - r \frac{w}{\lVert w \rVert_2} = \begin{bmatrix} 4 \\ 1 \\ 5 \end{bmatrix} - \frac{5}{3} \cdot \frac{1}{3} \begin{bmatrix} 2 \\ -2 \\ 1 \end{bmatrix} = \begin{bmatrix} 4 - 10/9 \\ 1 + 10/9 \\ 5 - 5/9 \end{bmatrix} = \begin{bmatrix} 26/9 \\ 19/9 \\ 40/9 \end{bmatrix}
+   $$
 
-预测时取
+   验算：$2(26/9) - 2(19/9) + 40/9 - 6 = (52 - 38 + 40)/9 - 6 = 54/9 - 6 = 0$，垂足严格落在超平面上。
 
-$$
-\widehat y=\arg\max_i g_i(\mathbf x).
-$$
+</details>
 
-### 一对其余
+**思考与小练 2**：给定一维二分类样本：正类 $\omega_1$ 有 $x_1 = 2$；负类 $\omega_2$ 有 $x_2 = 0$。令增广形式为 $y = [1,\ x]^\top$，先对负类做翻转规范化得到 $y'_1, y'_2$。从初始权向量 $a^{(0)} = [-1,\ 0]^\top$、固定步长 $\eta = 1$ 出发，按 $y'_1 \to y'_2 \to y'_1 \dots$ 顺序手算单样本感知机迭代直至全部分类正确（严格大于 $0$），写出最终线性判别方程。
 
-为每一类训练“$\omega_i$ 对所有非 $\omega_i$”的二分类器，共需 $C$ 个分类器。各分类器输出再通过分数或规则合并。
+<details class="exam-answer">
+<summary>先自己试一下，再展开看推导与解答</summary>
 
-### 一对一
+**思路切入**：先写出规范化样本 $y'_1 = [1, 2]^\top$，$y'_2 = -[1, 0]^\top = [-1, 0]^\top$；每次检查 $a^\top y'_i \le 0$ 时令 $a \leftarrow a + y'_i$，直到连续一轮两个样本都严格 $> 0$。
 
-每两类训练一个分类器，共需
+**完整解答**：
 
-$$
-\frac{C(C-1)}{2}
-$$
+规范化样本：$y'_1 = \begin{bmatrix} 1 \\ 2 \end{bmatrix}$，$y'_2 = -\begin{bmatrix} 1 \\ 0 \end{bmatrix} = \begin{bmatrix} -1 \\ 0 \end{bmatrix}$。
 
-个，预测时通常投票或比较成对分数。
+1. 初始 $a^{(0)} = [-1, 0]^\top$，查 $y'_1$：$a^{(0)\top} y'_1 = -1 \le 0$（误分），更新 $a^{(1)} = a^{(0)} + y'_1 = [0, 2]^\top$；
+2. 查 $y'_2$：$a^{(1)\top} y'_2 = 0 \times (-1) + 2 \times 0 = 0 \le 0$（压线仍算误分），更新 $a^{(2)} = a^{(1)} + y'_2 = [-1, 2]^\top$；
+3. 再查 $y'_1$：$a^{(2)\top} y'_1 = -1 + 4 = +3 > 0$（正确）；
+4. 再查 $y'_2$：$a^{(2)\top} y'_2 = (-1)(-1) + 0 = +1 > 0$（正确）。
 
-课件还介绍最小距离分类器：用每类均值 $\mathbf m_i$ 作为原型，把样本判给欧氏距离最近的均值。两类之间的边界是均值连线的垂直平分面，因此它同样可以写成线性判别函数
+整轮无误分，算法停机。最终 $a^* = [-1, 2]^\top$，即判别函数 $g(x) = 2x - 1$，决策分界点恰好在正中间 $x = 0.5$。
 
-$$
-g_i(\mathbf x)=
-\mathbf m_i^{\mathsf T}\mathbf x
--\frac{1}{2}\mathbf m_i^{\mathsf T}\mathbf m_i.
-$$
+</details>
 
-多个局部线性区域组合起来，还能形成分段线性边界，表达比单个超平面更复杂的分类面。
+**思考与小练 3**：在人脸识别小样本场景（如张宝昌老师课件对比的 Eigenfaces vs Fisherfaces）中，假设每张人脸图片为 $100 \times 100$（特征维数 $d = 10000$），但训练集总共只有 $16$ 个人、每人 $10$ 张照片（总样本数 $N = 160 \ll d$）。此时直接套 Fisher 公式 $w^* = S_W^{-1}(\mu_1 - \mu_2)$（或解 $S_W^{-1}S_B$）会立即失败，为什么？课件给出的经典两阶段修复方案是什么？
 
-## 九、把几种方法放在一起
+<details class="exam-answer">
+<summary>先自己试一下，再展开看推导与解答</summary>
 
-| 方法 | “分得好”的定义 | 求解 | 关键限制 |
-|---|---|---|---|
-| Fisher | 类间投影远、类内投影紧 | $S_W^{-1}(\mathbf m_1-\mathbf m_2)$ | 要估计离散矩阵 |
-| 感知器 | 所有规范化样本分数为正 | 对错分样本迭代更新 | 只保证在线性可分时收敛 |
-| MSE | 判别输出接近正目标向量 | 伪逆或梯度下降 | 小平方误差不等于最小分类错误 |
-| 最小距离 | 距离本类原型最近 | 比较到各均值距离 | 难表达复杂类形状 |
+**思路切入**：算一下 $10000 \times 10000$ 的矩阵 $S_W$ 是由多少个秩为 1 的外积向量加出来的，它的秩最多是多少。
 
-同一个线性函数可以搭配不同准则；准则最优也不一定等于分类错误率最小。设计分类器时要同时说明模型形式、训练目标与优化方法，不能只说“用了线性分类器”。
+**完整解答**：
 
-## 本讲速记
+1. **小样本奇异性问题（Small Sample Size Problem）**：$S_W = \sum_{c=1}^C \sum_{x \in \mathcal{D}_c} (x - \mu_c)(x - \mu_c)^\top$ 是 $N = 160$ 个外积矩阵之和，且每类内部去均值向量之和恒为 $\mathbf{0}$（少掉 $C = 16$ 个自由度），因此 $10000 \times 10000$ 矩阵 $S_W$ 的秩**至多只有 $N - C = 160 - 16 = 144 \ll 10000$**，$S_W$ 严重秩亏奇异，不可逆。
+2. **Fisherfaces 两阶段修复方案（PCA + LDA）**：
+   - **第 1 步**：先用无监督 **PCA** 把 $d = 10000$ 维原始图像投影降维到 $N - C = 144$ 维（保证降维后的低维类内散度矩阵 $\tilde{S}_W$ **满秩可逆**）；
+   - **第 2 步**：再在这个非奇异的低维子空间上执行有监督 **LDA（Fisher 判别）**，进一步降到 $C - 1 = 15$ 维用于最近邻分类（既消除了奇异性，又滤掉了 PCA 单独使用时混在第一主成分里的强光照干扰，把课件实验识别率从特征脸的 $81\%$ 提升至 $99.4\%$）。
 
-- $\mathbf w$ 是决策面的法向量，$g(\mathbf x)/\|\mathbf w\|$ 是带符号距离。
-- 加一维常数特征可以把偏置并入权向量；非线性特征映射后仍可使用线性判别。
-- Fisher 的核心是“类间远 / 类内紧”，方向为 $S_W^{-1}(\mathbf m_1-\mathbf m_2)$。
-- 感知器只修正错分样本，线性可分时有限步收敛；MSE 则拟合预设的判别输出。
-- 多类别可以使用多个分数直接竞争、一对其余或一对一；多个线性区域还能组合成更复杂边界。
+</details>

@@ -1,291 +1,147 @@
 ---
-title: "第二十七讲 · 从输入标准化到 BatchNorm、LayerNorm 与 GroupNorm"
-description: "理解归一化为何稳定训练，比较 BatchNorm、LayerNorm、InstanceNorm 与 GroupNorm 的统计维度、训练推理差异和使用场景"
+title: "第二十七讲 · 从输入标准化到 BatchNorm、LayerNorm、GroupNorm 与 RMSNorm"
+description: "讲透输入标准化对损失等高线的整形原理，完整拆解 BatchNorm 四步公式、训练/推理差异、CNN 2C 参数账本，并横向贯通 LN、IN、GN 与大模型 RMSNorm"
 date: 2026-08-23
-tags: ["AI"]
+updated: 2026-12-03
+tags: ["AI", "数学"]
 ---
 
-归一化不是把所有数“统一缩到 $0$ 到 $1$”这么简单。它真正关心的是：**在哪些元素上统计均值和方差，哪些维度分别保留，以及训练和推理是否使用同一套统计量**。
+上一讲推导的 Kaiming 初始化只能保证**第 0 步刚开始训练时**各层方差等于 $1$。一旦训练启动，浅层权重每步都在更新，传给第 20 层的输入激活分布也随之每步漂移变化，初始调好的方差平衡在多步迭代后仍可能失衡。
 
-输入标准化改善数据尺度；网络内部的 BatchNorm、LayerNorm、InstanceNorm 和 GroupNorm 则选择不同元素集合来标准化激活。集合选错，模型语义也会变。
+2015 年 Ioffe 与 Szegedy 提出了一个直接有效的工程方案：**在网络每一层线性变换之后插入一道“归一化层（Batch Normalization, BN）”，不管前面传过来的激活均值和方差变成多少，当场将其减均值除标准差拉回稳定尺度**。这一讲我们对齐黄雷老师《基础模块》与邓岳老师《大模型基础》课件，把从输入标准化到 **BN、LN、IN、GN、RMSNorm** 五大归一化层的统计切片维度、可学习参数个数以及“训练态 vs 推理态差异”讲透。
 
-## 一、最基本的标准化
+---
 
-给定一组标量数据 $\{x_i\}_{i=1}^N$，标准化为
+## 一、从第 0 层看起：为什么输入特征需要先做标准化
 
-$$
-\hat x_i=\frac{x_i-\mu}{\sqrt{\sigma^2+\varepsilon}},
-$$
+假设用房屋的两个特征预测房价：$x_1$ 是“卧室数量”（取值 $1 \sim 5$），$x_2$ 是“建筑面积平方厘米”（取值 $500,000 \sim 2,000,000$）。两个特征数值量纲相差几十万倍，会带来两个问题：
 
-其中
+1. **基于距离的模型（如 $k$-NN、RBF 核 SVM、K-Means、PCA）失真**：算欧氏距离 $(x_{i1}-x_{j1})^2 + (x_{i2}-x_{j2})^2$ 时，卧室差 3 间只贡献 $9$，面积差 $1\%$ 就贡献上亿，第一维特征几乎不起作用；
+2. **线性与神经网络的损失曲面变成病态狭长峡谷**：因为 $\hat{y} = w_1 x_1 + w_2 x_2$，$x_2$ 数值高达百万，权重 $w_2$ 稍微动 $0.0001$ 预测值就变化 $100$，而 $w_1$ 动 $1.0$ 预测值才变 $3$——参数平面 $(w_1, w_2)$ 的损失等高线在 $w_2$ 方向极窄、$w_1$ 方向极宽（大条件数），梯度下降来回锯齿震荡。
 
-$$
-\mu=\frac1N\sum_i x_i,
-\qquad
-\sigma^2=\frac1N\sum_i(x_i-\mu)^2.
-$$
+只需在训练集上统计每维特征的均值 $\mu_j$ 和标准差 $\sigma_j$，做一次 **Z-score 标准化** $\tilde{x}_{ij} = \frac{x_{ij} - \mu_j}{\sigma_j}$（使每维均值为 $0$、方差为 $1$；若进一步用 PCA 去相关使协方差矩阵变为单位阵 $I$ 则称为**白化 Whitening**），狭长的椭圆等高线就能被拉圆，大幅加快收敛。
 
-减均值叫 centering，除尺度叫 scaling；二者合起来是 standardization。$\varepsilon$ 防止方差极小时除零。
+---
 
-“归一化”是更宽的总称，还包括把像素映射到固定范围、把向量除以范数、去相关和白化。看到 normalization 不能只凭名字判断具体公式。
+## 二、Batch Normalization（BN）：完整四步公式与核心机制
 
-## 二、为什么先标准化输入
+在每一层隐藏层内部（通常放在 `Linear / Conv` 之后、非线性激活 `ReLU` 之前）对一个小批量（Mini-batch $\mathcal{B} = \{x_1, \dots, x_m\}$）做标准化，就是 **Batch Normalization（批归一化）**。对单个特征通道标量集合，完整前向计算由四行组成：
 
-### 距离模型不会自动忽略单位
+1. **计算当前小批量均值**：$\mu_{\mathcal{B}} = \frac{1}{m} \sum_{i=1}^{m} x_i$；
+2. **计算当前小批量有偏方差**：$\sigma_{\mathcal{B}}^2 = \frac{1}{m} \sum_{i=1}^{m} (x_i - \mu_{\mathcal{B}})^2$；
+3. **标准化（加微小数 $\epsilon = 10^{-5}$ 防除零）**：
 
-KNN、核 SVM 等方法直接依赖距离或相似度。若一个特征范围为 $0$ 到 $10^5$，另一个只有 $0$ 到 $1$，欧氏距离几乎完全由前者控制，即使它并不更重要。
+   $$
+   \hat{x}_i = \frac{x_i - \mu_{\mathcal{B}}}{\sqrt{\sigma_{\mathcal{B}}^2 + \epsilon}}
+   $$
 
-标准化让不同特征先处于可比较尺度，但也不能无脑使用：计数的零值、周期变量、类别编码和重尾分布可能需要专门变换。
+4. **可学习仿射缩放与平移（Scale and Shift）**：引入该通道专属的两个**可学习参数 $\gamma$（初始化为 $1$）和 $\beta$（初始化为 $0$）**：
 
-### 参数模型的损失地形会变得更好走
+   $$
+   y_i = \gamma \hat{x}_i + \beta
+   $$
 
-线性回归目标写成
+### 为什么要加第 4 步可学习的缩放 $\gamma$ 与平移 $\beta$
 
-$$
-L(w)=\frac1{2N}\lVert Xw-y\rVert_2^2.
-$$
+试想后面紧接着一个 Sigmoid 或 Tanh（甚至 ReLU）激活函数：如果把每层输入固定死在均值为 $0$、标准差为 $1$，绝大部分数值都会落在 $[-1, +1]$ 这一小段近似线性的区间内，**非线性激活函数的饱和弯曲段用不上，限制了网络的非线性表达能力**。
+加上可学习的 $\gamma$ 和 $\beta$ 后，选择权交还给了损失梯度：如果某层需要偏置把分布往正半轴推开让 ReLU 放行，学出 $\beta > 0$ 即可；甚至极端情况下，若令 $\gamma = \sqrt{\sigma_{\mathcal{B}}^2 + \epsilon},\ \beta = \mu_{\mathcal{B}}$，第 4 步能**精确还原回原始输入 $y_i = x_i$**——既获得了平滑好优化的地形，又不损失理论表达容量。
 
-梯度和 Hessian 为
+### 为什么训练态（Train）与推理态（Eval）必须采用不同计算方式
 
-$$
-\nabla L(w)=\frac1N X^{\mathsf T}(Xw-y),
-\qquad
-H=\frac1N X^{\mathsf T}X.
-$$
+这是写 PyTorch 代码极易引发线上精度异常的关键点：
 
-课件把 $X^{\mathsf T}X/N$ 称为协方差矩阵；严格说，只有特征已经中心化时它才是通常意义的协方差，否则是二阶矩矩阵。
+- **训练阶段（`model.train()`）**：每次来一个大小为 $B = 64$ 的批次，当场算这 64 个样本的 $\mu_{\mathcal{B}}, \sigma_{\mathcal{B}}^2$ 做归一化；**同时在后台用指数移动平均（EMA，动量常取 $0.1$）维护一对不参与梯度的全局滑动统计量缓冲区**：
 
-令 Hessian 特征分解为
+  $$
+  \mu_{\text{running}} \leftarrow (1 - \alpha)\,\mu_{\text{running}} + \alpha\, \mu_{\mathcal{B}}, \qquad \sigma_{\text{running}}^2 \leftarrow (1 - \alpha)\,\sigma_{\text{running}}^2 + \alpha\, \sigma_{\mathcal{B}}^2
+  $$
 
-$$
-H=D\Lambda D^{\mathsf T},
-$$
+- **测试推理阶段（`model.eval()`）**：线上服务经常一次**只传入 $B = 1$ 张单图**。如果仍按当前批次算均值方差，1 个样本减自己的均值分子恒等于 $0$、方差恒等于 $0$，输出完全失效；并且测试结果也不应依赖于同批拼在一起的其他测试图片。因此推理时**不再计算当前批均值方差，统一使用训练期累积好的固定常数 $\mu_{\text{running}}$ 与 $\sigma_{\text{running}}^2$**（此时 BN 变成纯线性的逐通道仿射变换，可合并折叠进前一层卷积权重实现**零额外推理开销**）。
 
-并把误差旋转到特征坐标 $v_t=D^{\mathsf T}(w_t-w^*)$。梯度下降在第 $j$ 个方向上满足
+---
 
-$$
-v_{j,t}=(1-\eta\lambda_j)^t v_{j,0}.
-$$
+## 三、用 $(N, C, H, W)$ 四维切片打通 BN / LN / IN / GN 与 RMSNorm
 
-要对所有正曲率方向收敛，需要
+面对视觉 CNN 的四维张量 $X \in \mathbb{R}^{N \times C \times H \times W}$（批大小 $N$、通道 $C$、高 $H$、宽 $W$）以及 Transformer 的序列张量 $(N, T, D)$，四大经典归一化方法唯一的区别就在于**沿哪几个维度汇总求均值和方差**：
 
-$$
-0<\eta<\frac{2}{\lambda_{\max}}.
-$$
+| 归一化方法 | 四维视觉张量 $(N, C, H, W)$ 求均值方差的归约维度 | 统计元素个数 $m$ | 可学习参数 $(\gamma, \beta)$ 总数 | 是否依赖批大小 $N$ | 典型适用架构与原因 |
+| --- | --- | --- | --- | --- | --- |
+| **BatchNorm (BN)** | 固定通道 $c$，跨 **$(N, H, W)$** 汇总 | $N \times H \times W$ | **$2C$**（另加 $2C$ 滑动缓冲） | **强依赖**（$N \le 2$ 时统计失真） | 中大 Batch 的视觉 **CNN**（遵循卷积同通道空间共享性质，每通道共用一对 $\gamma_c, \beta_c$） |
+| **LayerNorm (LN)** | 固定单个样本 $n$，跨自身特征轴（序列中固定单个 Token 沿 **$D$** 维） | $C \times H \times W$（NLP 中为 $D$） | 序列 NLP 中为 **$2D$** | **不依赖**（$N=1$ 照常算，训练推理公式一致） | **RNN / LSTM / Transformer / 大语言模型**（避开序列变长 Padding 与单样本自回归推理问题） |
+| **InstanceNorm (IN)** | 固定单个样本 $n$ 与单个通道 $c$，仅沿空间 **$(H, W)$** 汇总 | $H \times W$ | **$2C$** | 不依赖 | **图像风格迁移 / 生成网络**（单张图逐通道归一化自身对比度与亮暗风格） |
+| **GroupNorm (GN)** | 固定样本 $n$，将 $C$ 通道分成 $G$ 组（如 $G=32$），组内跨 **$(C/G, H, W)$** 汇总 | $\frac{C}{G} \times H \times W$ | **$2C$** | **不依赖** | **高分辨率小 Batch（每卡仅放 $N=1,2$ 张图）的目标检测与实例分割** |
 
-最大特征值限制学习率上限，最小非零特征值决定最慢方向。条件数
+再补充现代大模型（Llama / DeepSeek 等，邓岳老师第 11 讲课件提及）常用的轻量化变体——**RMSNorm（Root Mean Square Layer Normalization）**：直接省去算均值 $\mu$ 的减中心化步骤，只除以特征向量的均方根再乘缩放向量 $\gamma \in \mathbb{R}^D$（省去偏置 $\beta$，只有 $D$ 个参数）：
 
 $$
-\kappa=\frac{\lambda_{\max}}{\lambda_{\min}}
+\mathrm{RMS}(x) = \sqrt{\frac{1}{D}\sum_{j=1}^{D} x_j^2 + \epsilon}, \qquad y = \frac{x}{\mathrm{RMS}(x)} \odot \gamma
 $$
 
-越大，损失等高线越狭长，梯度下降越容易来回振荡。标准化和去相关通常能改善谱的尺度，使一个学习率更适合多个方向。
+**工程细节提醒**：如果卷积输出 $z = W * x + b$ 后面紧接 BN，在第 1 步算均值 $\mu_{\mathcal{B}}$ 再做减法 $z - \mu_{\mathcal{B}}$ 时，**常数偏置 $b$ 会被直接减掉抵消（梯度恒为 $0$）**，平移功能已由 BN 的 $\beta$ 承担，因此标准写法是 **`Conv2d(..., bias=False)` + `BatchNorm2d`**。
 
-课件用 $1/\lambda_{\max}$ 作为简单稳定学习率。对严格正定二次型，最优固定步长更精确地是
+---
 
-$$
-\eta^*=\frac{2}{\lambda_{\max}+\lambda_{\min}},
-$$
+## 四、实战引导题
 
-而不是普遍等于 $1/\lambda_{\max}$；后者是便于理解的保守选择。
+**思考与小练 1**：给定二维小批量激活矩阵 $X = \begin{bmatrix} 1 & 10 \\ 3 & 20 \\ 5 & 30 \\ 3 & 20 \end{bmatrix} \in \mathbb{R}^{4 \times 2}$（行代表 $N = 4$ 个样本，列代表 $D = 2$ 个特征，忽略 $\epsilon = 0$，且设初始 $\gamma = \mathbf{1}, \beta = \mathbf{0}$）。
+（1）请手算经过 **BatchNorm** 后的 $4 \times 2$ 输出矩阵 $Y_{\text{BN}}$；
+（2）若改为对每个样本行独立做 **LayerNorm**，请手算第 1 行样本 $[1,\ 10]$ 和第 3 行样本 $[5,\ 30]$ 经过 LayerNorm 后的输出向量。
 
-## 三、从标准化到白化
+<details class="exam-answer">
+<summary>先自己试一下，再展开看推导与解答</summary>
 
-对向量 $x$：
+**思路切入**：BatchNorm 按**列**算均值和标准差；LayerNorm 按**行**算均值和标准差。
 
-- centering：$x-\mu$；
-- scaling：每个坐标除以自己的标准差；
-- decorrelating：旋转坐标，使不同维度不相关；
-- whitening：中心化后乘协方差逆平方根。
+**完整解答**：
 
-设协方差
+1. **BatchNorm（按列统计）**：
+   - 第 1 列 $[1, 3, 5, 3]^\top$：均值 $\mu_1 = \frac{12}{4} = 3$，有偏方差 $\sigma_1^2 = \frac{(-2)^2 + 0 + 2^2 + 0}{4} = 2 \implies \sigma_1 = \sqrt{2}$；
+   - 第 2 列 $[10, 20, 30, 20]^\top$：均值 $\mu_2 = 20$，有偏方差 $\sigma_2^2 = \frac{(-10)^2 + 0 + 10^2 + 0}{4} = 50 \implies \sigma_2 = 5\sqrt{2}$；
+   - 归一化结果：
 
-$$
-\Sigma=D\Lambda D^{\mathsf T},
-$$
+     $$
+     Y_{\text{BN}} = \begin{bmatrix} -\sqrt{2} & -\sqrt{2} \\ 0 & 0 \\ +\sqrt{2} & +\sqrt{2} \\ 0 & 0 \end{bmatrix}
+     $$
 
-白化可写成
+2. **LayerNorm（按行统计，每行只有 2 个数 $x_1 < x_2$）**：
+   对任意满足 $x_1 < x_2$ 的二元行向量 $[x_1, x_2]$：行均值 $\mu = \frac{x_1 + x_2}{2}$，偏差为 $[-\frac{\Delta}{2},\ +\frac{\Delta}{2}]$，行标准差恰为 $\frac{\Delta}{2}$。相除得：
+   - 第 1 行 $[1, 10] \implies \mu = 5.5,\ \sigma = 4.5 \implies \mathbf{[-1,\ +1]}$；
+   - 第 3 行 $[5, 30] \implies \mu = 17.5,\ \sigma = 12.5 \implies \mathbf{[-1,\ +1]}$。
 
-$$
-\hat x
-=D\Lambda^{-1/2}D^{\mathsf T}(x-\mu),
-$$
+</details>
 
-理想情况下有
+**思考与小练 2**：设某卷积神经网络中间输出特征图形状为 $(N=16,\ C=64,\ H=32,\ W=32)$，后接一层 `nn.BatchNorm2d(64)`。
+（1）在一次前向传播中，BN 为**单个通道**计算批均值 $\mu_c$ 时一共对多少个标量元素求了平均？
+（2）该 `BatchNorm2d(64)` 层一共有多少个**通过梯度下降更新的可学习参数**？在保存模型权重文件 `state_dict` 时，它还会额外保存多少个滑动统计浮点数？
 
-$$
-\operatorname{Cov}(\hat x)=I.
-$$
+<details class="exam-answer">
+<summary>先自己试一下，再展开看推导与解答</summary>
 
-白化同时调整尺度和相关性，成本也更高；小特征值的求逆会放大噪声，实际需要加 $\varepsilon$ 或截断。
+**思路切入**：（1）单通道汇总 $(N, H, W)$ 三个维度相乘；（2）可学习参数为 $\gamma \in \mathbb{R}^{64}$ 与 $\beta \in \mathbb{R}^{64}$，外加 `running_mean` 与 `running_var`。
 
-## 四、为什么还要规范化隐藏层激活
+**完整解答**：
 
-深层网络中，每层输入不仅由数据决定，还随前面所有参数更新而变化。若直接用全训练集估计每层激活的总体均值与协方差：
+1. **单通道统计元素个数**：$m = N \times H \times W = 16 \times 32 \times 32 = \mathbf{16,384}$ **个标量**；
+2. **参数与缓冲区账本**：
+   - 可学习参数个数：$2 \times C = 2 \times 64 = \mathbf{128}$ **个**（64 个缩放 $\gamma_c$ + 64 个平移 $\beta_c$）；
+   - 额外保存的滑动统计缓冲区浮点个数：同样是 $2 \times C = \mathbf{128}$ **个**（长度为 64 的 `running_mean` 和长度为 64 的 `running_var`）。
 
-- 每次参数更新后统计量都可能过时；
-- 对全部数据重算成本高；
-- 采样误差会层层传递；
-- 完整白化还需要矩阵分解。
+</details>
 
-早期工作尝试用总体统计量中心化、标准化或白化隐藏层。BatchNorm 的关键工程选择是：训练时直接使用当前 mini-batch 的局部统计量，让变换参与计算图并一起反向传播；推理时再使用训练过程中积累的总体估计。
+**思考与小练 3**：某同学在训练目标检测模型时，由于输入图像高达 $1024 \times 1024$，单张显卡显存只能放 `batch_size = 1` 张图片。他直接保留了骨干网络里默认开启的 `BatchNorm2d` 从头训练，结果验证集 mAP 严重下降。请解释原因，并给出三种解决该问题的工程方案。
 
-## 五、Batch Normalization 的完整公式
+<details class="exam-answer">
+<summary>先自己试一下，再展开看推导与解答</summary>
 
-对一个统计集合 $\mathcal S$，先算
+**思路切入**：`batch_size = 1` 时单图统计方差噪声大且与全局分布偏离；考虑换不依赖 $N$ 的归一化层、跨卡同步或冻结预训练 BN。
 
-$$
-\mu_{\mathcal S}
-=\frac1{|\mathcal S|}\sum_{i\in\mathcal S}x_i,
-$$
+**完整解答**：
 
-$$
-\sigma^2_{\mathcal S}
-=\frac1{|\mathcal S|}
-\sum_{i\in\mathcal S}(x_i-\mu_{\mathcal S})^2,
-$$
+**原因**：当 `batch_size = 1` 时，BN 退化为单张图内部的通道空间归一化，每步均值方差完全受单张图片的局部构图支配，统计噪声大，且累积的 `running_mean/var` 与训练态产生偏差。
+**三种工程解法**：
 
-再标准化并恢复可学习的尺度、平移：
+1. **替换为 GroupNorm（GN）或 LayerNorm（LN）**：将通道分为 $G = 32$ 组做 GroupNorm，计算完全独立于批大小 $N$；
+2. **多卡同步批归一化（SyncBatchNorm）**：在多卡数据并行时开启 `SyncBN`，通过跨卡通信汇总全部卡上的图片计算均值方差；
+3. **冻结预训练骨干的 BN（FrozenBN）**：微调预训练骨干时，将所有 BN 层固定在 `eval()` 模式，沿用预训练好的全局均值方差作为固定仿射层。
 
-$$
-\hat x_i
-=\frac{x_i-\mu_{\mathcal S}}
-{\sqrt{\sigma^2_{\mathcal S}+\varepsilon}},
-\qquad
-y_i=\gamma\hat x_i+\beta.
-$$
-
-$\gamma,\beta$ 让层在需要时恢复原来的尺度或均值，所以 BatchNorm 不会把每层永久锁死成零均值、单位方差的表达。
-
-### MLP 中统计哪些元素
-
-对
-
-$$
-X\in\mathbb R^{N\times C},
-$$
-
-BatchNorm 对每个特征通道 $c$，跨 batch 维 $N$ 计算一套统计量。不同通道不混在一起。
-
-### CNN 中统计哪些元素
-
-对
-
-$$
-X\in\mathbb R^{N\times C\times H\times W},
-$$
-
-CNN BatchNorm 对每个通道，跨 $N,H,W$ 统计：
-
-$$
-\mu_c
-=\frac1{NHW}
-\sum_{n,h,w}X_{nchw}.
-$$
-
-同一通道的不同空间位置共享统计量，这与卷积特征“同一通道检测同一种模式”的含义相配。
-
-## 六、训练与推理为什么不同
-
-训练时，BatchNorm 使用当前 mini-batch 的均值和方差，并更新 running mean、running variance。推理时不能让一个样本的预测依赖同批次里恰好放了谁，因此使用运行统计量：
-
-$$
-y=\gamma
-\frac{x-\mu_{\mathrm{running}}}
-{\sqrt{\sigma^2_{\mathrm{running}}+\varepsilon}}
-+\beta.
-$$
-
-所以切换 `train()` 与 `eval()` 不只是影响 Dropout，也会改变 BatchNorm 的统计来源。忘记 `eval()` 会让验证结果随 batch 组成和 batch size 波动。
-
-运行方差的估计口径、动量参数含义在不同框架中可能不同；复现时应看框架文档，而不是只记一个 `momentum=0.1`。
-
-## 七、BN、LN、IN、GN 到底沿哪些维度
-
-仍以 CNN 张量 $N\times C\times H\times W$ 为例：
-
-| 方法 | 每组统计覆盖的元素 | 是否依赖其他样本 | 常见场景 |
-|---|---|---|---|
-| BatchNorm | 固定通道，跨 $N,H,W$ | 是 | batch 足够大的 CNN |
-| LayerNorm | 每个样本内指定的全部特征维 | 否 | Transformer、RNN、MLP |
-| InstanceNorm | 固定样本与通道，跨 $H,W$ | 否 | 风格迁移、图像生成 |
-| GroupNorm | 固定样本，把通道分组后跨组内 $C,H,W$ | 否 | 小 batch 检测、分割 |
-
-### LayerNorm
-
-对序列张量 $N\times T\times C$，LayerNorm 通常对每个 token 的 $C$ 个特征统计，所以不同 batch、不同 token 互不依赖。它适合序列长度变化和小 batch 场景。
-
-“LayerNorm 总是对所有非 batch 维统计”并不准确；具体统计维由 `normalized_shape` 指定。在 CNN 中可对 $C,H,W$，在 Transformer 中通常只对最后的 hidden dimension。
-
-### InstanceNorm
-
-InstanceNorm 对每张图每个通道分别标准化空间位置，强烈消除单样本的对比度和风格统计，因此适合风格迁移，却可能丢掉分类所需的全局强度信息。
-
-### GroupNorm
-
-GroupNorm 把 $C$ 个通道分成 $G$ 组，每个样本内对一组通道及空间位置统计。$G=1$ 时接近对整个样本特征做 LayerNorm；$G=C$ 时接近 InstanceNorm。它不依赖 batch，因而在高分辨率检测、分割导致 batch 很小时更稳定。
-
-## 八、BatchNorm 为什么能帮助训练
-
-课件总结了几类作用：
-
-- 改善条件，使网络可承受更大学习率；
-- 对归一化层前权重的整体缩放不敏感；
-- mini-batch 统计带来随机扰动，可能产生正则化效果；
-- 训练和推理统计不同，也会形成 train-test discrepancy。
-
-BatchNorm 最初以“减少 internal covariate shift”解释。后续研究表明，它的收益不能只归因于内部协变量偏移；损失地形平滑、尺度不变性和优化稳定性都是更可靠的理解角度。因此不应把“每层分布完全不再变化”当作 BN 成功的必要条件。
-
-## 九、尺度不变性与有效学习率
-
-若归一化使某组权重满足
-
-$$
-f(\lambda w)=f(w),
-$$
-
-则有
-
-$$
-\nabla f(\lambda w)
-=\frac1\lambda\nabla f(w),
-\qquad
-\langle w,\nabla f(w)\rangle=0.
-$$
-
-也就是说，整体放大权重不改变前向函数，却会缩小相对于新权重尺度的梯度。梯度方向还与权重正交。用正确的梯度下降符号
-
-$$
-w_{t+1}=w_t-\eta\nabla f(w_t),
-$$
-
-可得
-
-$$
-\lVert w_{t+1}\rVert_2^2
-=\lVert w_t\rVert_2^2
-+\eta^2\lVert\nabla f(w_t)\rVert_2^2.
-$$
-
-课件该页把更新写成了加号，且范数展开容易漏掉 $\eta^2$；我按梯度下降的定义做了校正。权重尺度增长会降低有效角度步长，表现出某种自动调节；weight decay 则把权重向内拉，二者可形成动态平衡。
-
-## 十、何时容易出问题
-
-- batch 太小：BN 均值、方差噪声大，极端情况下方差几乎为零；
-- 数据混合多个域：一个 batch 的共享统计量可能把不同域错误耦合；
-- RNN 不同时间步：是否共享统计量会引入额外设计问题；
-- 训练与推理分布不同：running statistics 无法代表线上数据；
-- 梯度累积：它扩大有效优化 batch，却不会自动让每次前向的 BN 看到更大 batch。
-
-遇到这些情况，可考虑 SyncBatchNorm、冻结 BN 统计量、LayerNorm 或 GroupNorm，但选择仍要看模型轴的语义。
-
-## 十一、复习与常见误区
-
-- 标准化、归一化、白化不是同义词；白化还要处理维度相关性。
-- 输入未中心化时，$X^{\mathsf T}X/N$ 是二阶矩，不应直接叫协方差。
-- 二次目标梯度下降的稳定范围是 $0<\eta<2/\lambda_{\max}$。
-- CNN BatchNorm 对每个通道跨 $N,H,W$ 统计，不是把全部通道混成一组。
-- BatchNorm 训练用 batch 统计，推理用运行统计；LayerNorm、GroupNorm 不依赖其他样本。
-- `eval()` 不会关闭可学习的 $\gamma,\beta$，只会改变统计量来源。
-- BN 的作用不应只解释为消除 internal covariate shift。
-- 选择归一化层前，先写清张量每个轴代表什么，再决定哪些轴共同统计。
+</details>

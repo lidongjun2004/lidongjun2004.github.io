@@ -1,302 +1,199 @@
 ---
-title: "第二十九讲 · Transformer、BERT 与 Vision Transformer"
-description: "从注意力和位置编码出发拆解 Transformer 编码器与解码器，并理解 BERT 预训练和 Vision Transformer 的图像序列化"
+title: "第二十九讲 · Transformer、预训练语言模型（BERT / GPT）与 Vision Transformer"
+description: "从缩放点积自注意力方差证明与小矩阵手算出发，拆解多头注意力、正余弦/RoPE 位置编码、因果掩码、Encoder-Decoder 结构及 BERT、GPT 与 ViT 全景"
 date: 2026-08-23
-tags: ["AI"]
+updated: 2026-12-03
+tags: ["AI", "数学"]
 ---
 
-RNN 按时间步依次传递状态，长距离信息要穿过很长的链。Transformer 改用注意力，让任意两个 token 在一层内直接交换信息，并把同一层所有位置并行计算。
+第 19、20 讲的 RNN 和 LSTM 处理序列时受限于一条顺序依赖：**第 $t$ 个词的隐藏状态 $h_t$ 必须等第 $t-1$ 个词算完才能计算**。这意味着训练长文本时无法在序列长度维度上并行利用 GPU 算力；而且相隔几百个词的两个位置要交互信息，仍需经过漫长的 $O(T)$ 串行传递路径。
 
-它并没有消除序列结构：token 顺序通过位置编码加入，解码时的因果关系通过 mask 保证。理解 Transformer 的关键，是始终追踪每个张量的形状和信息来源。
+2017 年 Vaswani 等人在《Attention Is All You Need》中提出 **Transformer**：**完全去掉循环结构与卷积，让序列中任意两个位置直接通过内积打分一步交换信息**。任意两词之间的信息传递路径长度缩短为常数 **$O(1)$**，并且整段序列所有位置在训练时可以通过矩阵乘法**完全并行计算**。这一讲融合邓岳老师《大语言模型基础》课件与 **2025 秋期末简答第 5(5)(6) 题考点**，把缩放点积自注意力的方差推导、矩阵手算、多头拆分、位置编码、因果掩码，以及三大基座路线（BERT / GPT / ViT）完整串通。
 
-## 一、从序列到序列任务开始
+---
 
-机器翻译输入长度为 $N$ 的源语言序列，输出长度为 $M$ 的目标语言序列，$N$ 与 $M$ 不必相同。同一抽象还可覆盖摘要、阅读理解式生成和语音识别：
+## 一、输入准备与缩放点积自注意力（Scaled Dot-Product Attention）
 
-$$
-(x_1,\ldots,x_N)
-\longrightarrow
-(y_1,\ldots,y_M).
-$$
+一段原始文本（如课件例子 `"两 颗 青 苹 果"` 共 $T = 5$ 个 Token）进入模型前，先经子词分词器（如 **BPE**，Byte Pair Encoding）切分为词表整数索引，再从词嵌入参数表 $E \in \mathbb{R}^{\lvert V \rvert \times d}$ 中查出静态词向量 $e_t$。静态词表里的“苹果”在“苹果电脑”和“吃苹果”中查出的是同一个向量；要让每个词融合上下文变成动态表征，核心模块就是**自注意力（Self-Attention）**。
 
-经典 RNN encoder-decoder 把源序列逐步压进隐藏状态，再逐步生成目标。Transformer 仍保留“编码器理解输入、解码器生成输出”的分工，但把循环计算换成注意力和逐位置前馈网络。
-
-## 二、输入先变成向量
-
-词表大小为 $V$ 时，一个 token 可表示为 one-hot 向量 $e_i\in\mathbb R^V$。嵌入矩阵
+把长度为 $T$、隐藏维度为 $d$（常记为 $d_{\text{model}}$）的输入序列按行堆成矩阵 $X \in \mathbb{R}^{T \times d}$。用三个独立的可学习投影矩阵 $W_Q \in \mathbb{R}^{d \times d_k}$、$W_K \in \mathbb{R}^{d \times d_k}$、$W_V \in \mathbb{R}^{d \times d_v}$，同时为每个位置生成三种角色向量：
 
 $$
-E\in\mathbb R^{V\times d_{\mathrm{model}}}
+Q = X W_Q \in \mathbb{R}^{T \times d_k}, \qquad K = X W_K \in \mathbb{R}^{T \times d_k}, \qquad V = X W_V \in \mathbb{R}^{T \times d_v}
 $$
 
-把它映射为稠密向量
+- **Query（查询向量 $q_i$）**：当前第 $i$ 个位置用于寻找所需上下文信息的查询特征；
+- **Key（键向量 $k_j$）**：各位置 $j$ 用于与 Query 计算匹配相关度的索引特征；
+- **Value（值向量 $v_j$）**：各位置 $j$ 提供给输出加权汇总的内容特征。
+
+用矩阵乘法 $Q K^\top \in \mathbb{R}^{T \times T}$ 一步算出全部 $T \times T$ 对位置之间的相关性点积分数，除以缩放因子 $\sqrt{d_k}$，按行套 **Softmax** 变成非负且每行和等于 $1$ 的注意力权重矩阵 $A \in \mathbb{R}^{T \times T}$，最后左乘 $V$ 对各位置的 Value 做加权求和，就得到**自注意力核心公式**（真题 三-5(5) 必考默写）：
 
 $$
-x_i=e_i^{\mathsf T}E.
+\mathrm{Attention}(Q, K, V) = \mathrm{Softmax}\!\left( \frac{Q K^\top}{\sqrt{d_k}} \right) V
 $$
 
-由于 one-hot 只有一个位置为 $1$，这个乘法实际就是查表取出 $E$ 的第 $i$ 行。
+（公式中 **Softmax 的作用**：将任意实数范围的相关性点积分数按行归一化为非负且总和为 $1$ 的概率分布权重，从而对 Value 向量进行稳定的凸组合加权汇总，并引入可微的非线性选择机制。）
 
-解码器最后把隐藏向量投影回 $V$ 个 logits，再做 Softmax。输入嵌入矩阵与输出投影矩阵可以共享权重，常称 weight tying，但它是设计选择，不是 Transformer 必须条件。
+### 为什么要除以 $\sqrt{d_k}$ 的方差推导
 
-## 三、自注意力从 Q、K、V 开始
+假设查询向量 $q \in \mathbb{R}^{d_k}$ 和键向量 $k \in \mathbb{R}^{d_k}$ 的各个分量相互独立，均满足零均值 $\mathbb{E}[q_m] = \mathbb{E}[k_m] = 0$、单位方差 $\mathrm{Var}(q_m) = \mathrm{Var}(k_m) = 1$。计算点积 $s = q^\top k = \sum_{m=1}^{d_k} q_m k_m$ 的期望和方差：
 
-输入矩阵记为
+- 期望：$\mathbb{E}[s] = \sum_{m=1}^{d_k} \mathbb{E}[q_m]\mathbb{E}[k_m] = 0$；
+- 方差：$\mathrm{Var}(s) = \sum_{m=1}^{d_k} \mathrm{Var}(q_m k_m) = \sum_{m=1}^{d_k} 1 \times 1 = \mathbf{d_k}$（标准差为 $\sqrt{d_k}$）。
 
-$$
-X\in\mathbb R^{n\times d_{\mathrm{model}}}.
-$$
+当头维度较大（例如 $d_k = 64$ 或 $128$）时，未缩放的点积标准差达 $8 \sim 11.3$，不同位置打分差距悬殊，送进 Softmax 后最大值权重逼近 $1$、其余逼近 $0$，**落入 Softmax 极端饱和区导致梯度趋近于 $0$（梯度消失）**。除以 **$\sqrt{d_k}$** 后，$\mathrm{Var}\!\left(\frac{q^\top k}{\sqrt{d_k}}\right) = \frac{d_k}{(\sqrt{d_k})^2} = \mathbf{1}$，使输入 Softmax 的分数方差稳定在 $1$。
 
-通过三组可学习矩阵得到
+---
 
-$$
-Q=XW_Q,
-\qquad
-K=XW_K,
-\qquad
-V=XW_V.
-$$
+## 二、完整小矩阵数值手算：跑通两 Token 自注意力
 
-对第 $i$ 个 token：
-
-- query $q_i$ 表示“我在找什么”；
-- key $k_j$ 表示“我能用什么条件被匹配”；
-- value $v_j$ 表示“匹配后实际取走的信息”。
-
-缩放点积注意力为
+设序列长 $T = 2$，投影后维度 $d_k = d_v = 4$（缩放因子 $\sqrt{d_k} = \sqrt{4} = 2$）。已知投影算出的 $Q, K, V$ 矩阵分别为：
 
 $$
-\operatorname{Attention}(Q,K,V)
-=\operatorname{softmax}
-\left(\frac{QK^{\mathsf T}}{\sqrt{d_k}}\right)V.
+Q = \begin{bmatrix} 2 & 0 & 0 & 0 \\ 0 & 2 & 0 & 0 \end{bmatrix}, \qquad K = \begin{bmatrix} 2 & 0 & 0 & 0 \\ 2 & 2 & 0 & 0 \end{bmatrix}, \qquad V = \begin{bmatrix} 1 & 0 \\ 0 & 3 \end{bmatrix}
 $$
 
-$QK^{\mathsf T}$ 的形状为 $n\times n$，第 $i$ 行给出 token $i$ 对所有 token 的相关分数。Softmax 按行进行，使每个 query 的权重和为 $1$。
+按三步算出输出矩阵 $H = \mathrm{Attention}(Q, K, V)$：
 
-### 为什么除以 $\sqrt{d_k}$
+1. **算缩放点积矩阵 $S = \frac{Q K^\top}{\sqrt{d_k}}$**：
+   $Q K^\top = \begin{bmatrix} 2 & 0 & 0 & 0 \\ 0 & 2 & 0 & 0 \end{bmatrix} \begin{bmatrix} 2 & 2 \\ 0 & 2 \\ 0 & 0 \\ 0 & 0 \end{bmatrix} = \begin{bmatrix} 4 & 4 \\ 0 & 4 \end{bmatrix}$，除以 $\sqrt{4} = 2$ 得 $S = \begin{bmatrix} 2 & 2 \\ 0 & 2 \end{bmatrix}$。
+2. **按行（Row-wise，每行对应一个查询位置）过 Softmax 得权重矩阵 $A$**：
+   - 第 1 行 $[2,\ 2]$：两数相等，权重平分 $[0.5,\ 0.5]$；
+   - 第 2 行 $[0,\ 2]$：$\frac{e^0}{e^0 + e^2} \approx 0.119,\ \frac{e^2}{e^0 + e^2} \approx 0.881$；
 
-若 $q,k$ 各分量方差相近，点积的方差会随维数 $d_k$ 增长。分数过大时 Softmax 接近 one-hot，梯度很小。除以 $\sqrt{d_k}$ 可把分数量级拉回稳定范围。
+   $$
+   A = \mathrm{Softmax}(S) \approx \begin{bmatrix} 0.500 & 0.500 \\ 0.119 & 0.881 \end{bmatrix}
+   $$
 
-## 四、一个两 token 算例
+3. **加权汇总 Value 得新表征 $H = A V$**：
 
-假设 token 1 对两个 key 的缩放分数为
+   $$
+   H = \begin{bmatrix} 0.500 & 0.500 \\ 0.119 & 0.881 \end{bmatrix} \begin{bmatrix} 1 & 0 \\ 0 & 3 \end{bmatrix} = \begin{bmatrix} 0.500 & 1.500 \\ 0.119 & 2.643 \end{bmatrix}
+   $$
 
-$$
-(2,0).
-$$
+---
 
-Softmax 权重为
+## 三、多头注意力（MHA）、因果掩码（Causal Mask）与位置编码
 
-$$
-(0.881,0.119).
-$$
+### 1. 多头注意力（Multi-Head Attention）与参数量核算
 
-若
-
-$$
-v_1=(1,0),
-\qquad
-v_2=(0,2),
-$$
-
-则 token 1 的新表示为
+一句长句里往往同时存在代词指代、主谓一致、修饰搭配等多种语义关系。单组注意力权重会把不同关系平均在一起。
+**多头注意力**将总隐藏维 $d$ 均分为 $h$ 个独立的子空间头（每头维度 $d_k = d_v = d / h$，例如 $d = 512,\ h = 8 \implies d_k = 64$），$h$ 个头各自独立算完注意力 $H_m = \mathrm{Attention}(X W_Q^{(m)}, X W_K^{(m)}, X W_V^{(m)}) \in \mathbb{R}^{T \times d_k}$ 后按列拼接回 $T \times d$，最后右乘输出融合矩阵 $W_O \in \mathbb{R}^{d \times d}$：
 
 $$
-z_1=0.881v_1+0.119v_2
-=(0.881,0.238).
+\mathrm{MHA}(X) = \mathrm{Concat}(H_1, H_2, \dots, H_h)\, W_O
 $$
 
-注意力输出不是“选中一个词”，而是按相关度对 value 加权求和。课件示意的 $0.88v_1+0.12v_2$ 就是这个过程。
+**参数量核算**：$h$ 个头的 $W_Q^{(m)}$ 拼起来就是一个 $d \times (h d_k) = d \times d$ 矩阵；同理 $W_K, W_V, W_O$ 各为 $d \times d$，因此**在 $h d_k = d$ 设定下，无论分成多少个头 $h$，标准自注意力层的总权重参数量恒等于 $4 d^2$**（不含偏置；现代大模型如 Llama 3 采用分组查询注意力 **GQA**，让每 4 个 Query 头共享同一组 K/V 头，减少自回归生成时缓存历史键值的 **KV Cache** 显存占用）。
 
-## 五、多头注意力
+### 2. 因果掩码（Causal Mask）：屏蔽未来信息
 
-一个注意力头只能在一套投影空间中计算相似度。多头注意力让 $h$ 个头各自学习不同的 $W_Q,W_K,W_V$：
-
-$$
-\operatorname{head}_r
-=\operatorname{Attention}
-(Q_r,K_r,V_r),
-$$
+训练 GPT 等自回归解码器语言模型时，整句话一次性并行送入网络预测每个位置的下一个词。为了防止第 $i$ 个位置在预测第 $i+1$ 个词时偷看右侧未来位置 $j > i$ 的内容，在 Softmax **之前**给缩放分数矩阵 $S$ 加上一个上三角全为 **$-\infty$**、主对角及下三角全为 $0$ 的**因果掩码矩阵 $M$**：
 
 $$
-\operatorname{MHA}(X)
-=\operatorname{Concat}
-(\operatorname{head}_1,\ldots,\operatorname{head}_h)W_O.
+A = \mathrm{Softmax}\!\left( \frac{Q K^\top}{\sqrt{d_k}} + M \right), \qquad M_{ij} = \begin{cases} 0, & j \le i\ (\text{保留当前及历史}) \\ -\infty, & j > i\ (\text{屏蔽未来}) \end{cases}
 $$
 
-不同头可以关注不同位置关系或表示子空间。若总 hidden size 固定，通常每头维度约为 $d_{\mathrm{model}}/h$；头数增加不代表总表示维度无限增加。
+由于 $\exp(-\infty) = 0$，所有未来列 $j > i$ 的注意力权重被精确置为 $0$，左侧合法位置权重自动归一化为行和等于 $1$。
 
-## 六、编码器块
+### 3. 位置编码（Positional Encoding）
 
-一个经典 Transformer 编码器块包含：
+如果不加位置信息，把输入矩阵 $X$ 的任意两行对调（左乘置换矩阵 $P$），自注意力输出仅仅做相同的行对调 $P\,\mathrm{Attention}(Q,K,V)$——**纯自注意力层具有置换等变性，无法区分词的先后顺序**。
 
-1. multi-head self-attention；
-2. residual connection 与 LayerNorm；
-3. 对每个 token 独立应用的前馈网络（FFN）；
-4. 另一组 residual connection 与 LayerNorm。
+为了让模型感知词序，需要在输入词嵌入上加入位置向量 $x_t = e_t + p_t$：
 
-FFN 为
+- **可学习位置嵌入**：维护一张最大长度 $L_{\max} \times d$ 的参数表按位置 $t$ 查表；
+- **固定正余弦位置编码**（Vaswani 原论文与邓岳老师课件第 18 页公式，无需训练参数）：对位置 $t \in \{0,\dots,T-1\}$ 和维度下标 $i \in \{0,\dots,d/2-1\}$，偶数维用正弦、奇数维用余弦：
 
-$$
-\operatorname{FFN}(x)
-=W_2\phi(W_1x+b_1)+b_2.
-$$
+  $$
+  PE(t, 2i) = \sin\!\left(\frac{t}{10000^{2i / d}}\right), \qquad PE(t, 2i + 1) = \cos\!\left(\frac{t}{10000^{2i / d}}\right)
+  $$
 
-它对所有 token 使用同一组参数，但不同 token 之间在 FFN 中不交流，因此可以并行。token 间通信发生在 self-attention 中。
+  （由三角和差公式，$PE(t + k)$ 可表示为 $PE(t)$ 的固定线性变换，便于捕捉相对位置；现代大模型常采用对 $q_t, k_s$ 施加复平面旋转使内积直接编码相对距离 $t - s$ 的**旋转位置编码 RoPE**。）
 
-原始 Transformer 使用子层后做 LayerNorm 的 post-norm 结构；许多现代大模型改用子层前做 LayerNorm 的 pre-norm，以改善深层训练。两者不能只凭“Add & Norm”四个字混为一谈。
+---
 
-堆叠多个编码器块时，各层结构相同但参数不同；“重复六层”不代表六层共享一套权重。
+## 四、完整架构组装与三大预训练基座（BERT / GPT / ViT）
 
-## 七、解码器为什么需要两种注意力
-
-解码器块包含：
-
-1. masked self-attention，只看已生成的目标 token；
-2. encoder-decoder cross-attention，读取源序列；
-3. token-wise FFN。
-
-在 cross-attention 中：
+将多头注意力与**逐位置前馈网络（Position-wise FFN**：对每个 Token 独立施加相同的两层 MLP，如 $d \to 4d \to d$，参数量 $8d^2$；注意力负责**跨位置汇总上下文**，FFN 负责**单位置非线性特征变换**）通过 **残差连接 + LayerNorm** 组合，构成一个标准 **Transformer Block**（现代大模型普遍采用 **Pre-Norm** 结构）：
 
 $$
-Q\text{ 来自解码器},
-\qquad
-K,V\text{ 来自编码器输出}.
+H = X + \mathrm{MHA}\big(\mathrm{LN}(X)\big), \qquad Y = H + \mathrm{FFN}\big(\mathrm{LN}(H)\big)
 $$
 
-所以解码器用“当前生成状态”作为 query，去源句表示中查找相关信息。
+（在原版机器翻译 Encoder-Decoder 架构中，解码器每个 Block 中间还包含一层 **交叉注意力 Cross-Attention**：其中 **Query 来自解码器当前隐藏表示，Key 和 Value 来自编码器最终输出矩阵**，用于对齐源语言信息；而前沿超大规模模型如 DeepSeek 常将稠密 FFN 替换为每次仅路由激活少数专家子网络的**稀疏混合专家 MoE** 以扩大知识容量并控制单 Token 计算量。）
 
-## 八、因果 mask：不能偷看未来答案
+主流预训练架构路线对比如下：
 
-训练时目标序列全部已知，可以一次并行送入解码器。但预测第 $t$ 个 token 时，只允许看到 $1$ 到 $t$ 的位置，不能看到未来真值。
+| 架构路线 | 典型代表模型 | 注意力可见性 | 预训练核心任务 | 典型应用场景 |
+| --- | --- | --- | --- | --- |
+| **Encoder-only** | **BERT**、RoBERTa | **双向全可见**（无因果掩码） | **掩码语言模型（MLM）**：随机遮盖 $15\%$ Token 为 `[MASK]`，利用双向上下文还原 | 文本分类、序列标注、语义向量检索 |
+| **Decoder-only** | **GPT 系列**、**Llama**、DeepSeek | **单向因果掩码**（只看过去） | **自回归下一词预测（Next-Token Prediction）** | 对话生成、代码编写、推理与通用大语言模型 |
+| **Encoder-Decoder** | 原版 Transformer、**T5** | 编码器双向 + 解码器因果 + 交叉注意力 | 序列到序列生成或跨度掩码重构 | 机器翻译、结构化文本转换 |
+| **视觉序列化** | **Vision Transformer (ViT)** | 双向全局注意力 | 图像分类或掩码图像块重建（MAE） | 将 $H \times W \times C$ 图像切成不重叠的 **$P \times P$ 图像块（Patches，如 $224\times 224$ 切成 $14\times 14 = 196$ 个 $16\times 16$ 块）**，每块展平线性投影为 Token，拼上可学习 `[CLS]` Token 与位置嵌入送入 Transformer Encoder |
 
-在注意力 logits 上加上上三角 mask：
+**计算复杂度对比**：对序列长度 $T$、隐藏维度 $d$，计算 $Q K^\top$ 和 $A V$ 的时间复杂度为 **$O(T^2 d)$**，注意力矩阵显存为 **$O(T^2)$**；而线性投影与 FFN 复杂度为 **$O(T d^2)$**。当进入长上下文场景（$T \gg d$）时，自注意力关于长度的 **$O(T^2)$ 二次方复杂度**成为主要计算与显存瓶颈。
 
-$$
-M_{ij}=
-\begin{cases}
-0,&j\le i,\\
--\infty,&j>i.
-\end{cases}
-$$
+---
 
-$$
-A=\operatorname{softmax}
-\left(\frac{QK^{\mathsf T}}{\sqrt{d_k}}+M\right).
-$$
+## 五、实战引导题
 
-被加上 $-\infty$ 的未来位置经过 Softmax 后权重为 $0$。实际实现使用足够小的有限数或布尔 mask，以适配浮点精度。
+**思考与小练 1**：核对邓岳老师《大语言模型基础》课件第 35 页的完整张量形状追踪题：设输入序列含 $T = 5$ 个 Token，模型隐藏维度 $d = 8$，多头注意力共设 $h = 2$ 个头（每头维度 $d_k = d_v = 4$），FFN 中间扩维至 $d_{\text{ff}} = 32$，词表大小 $\lvert V \rvert = 1000$（单样本省略批维度 $B$，忽略偏置）。
+（1）依次写出以下张量的二维形状：词嵌入参数表 $E$、输入矩阵 $X$、单个头的 $Q_1$、单个头的注意力权重矩阵 $A_1$、双头拼接输出 $\mathrm{Concat}(H_1, H_2)$、最终词表输出 Logits；
+（2）计算 **1 个完整 Transformer Block**（含 1 个 MHA 层 + 1 个两层 FFN，暂不计 LN 参数）共有多少个权重参数？
 
-训练时通常把目标序列右移一位：输入 $\langle\mathrm{BOS}\rangle,y_1,\ldots,y_{M-1}$，监督目标为 $y_1,\ldots,y_M$。推理时没有后续真值，只能自回归地一步步生成。
+<details class="exam-answer">
+<summary>先自己试一下，再展开看推导与解答</summary>
 
-## 九、没有循环后，位置从哪里来
+**思路切入**：按矩阵乘法维度一步步传递；单层 Block 权重参数套 $\text{MHA}(4d^2) + \text{FFN}(2 \times d \times d_{\text{ff}})$。
 
-纯 self-attention 对 token 排列具有置换等变性：若同时打乱输入行，输出也只会跟着打乱，本身不知道谁在第一个位置。必须加入位置表示。
+**完整解答**：
 
-原始 Transformer 使用固定正弦位置编码：
+1. **全链路张量形状表**：
+   - 词嵌入参数表 $E$：**$1000 \times 8$**；
+   - 输入表示矩阵 $X$：**$5 \times 8$**；
+   - 单个头的查询矩阵 $Q_1 = X W_Q^{(1)}$：$(5 \times 8) \cdot (8 \times 4) = \mathbf{5 \times 4}$；
+   - 单个头的注意力权重矩阵 $A_1$：$(5 \times 4) \cdot (4 \times 5) = \mathbf{5 \times 5}$（注意是 $T \times T$ 而非 $d_k \times d_k$）；
+   - 双头拼接 $\mathrm{Concat}(H_1, H_2)$：两个 $5 \times 4$ 横向拼回 **$5 \times 8$**；
+   - 最终词表输出 Logits：$(5 \times 8) \cdot (8 \times 1000) = \mathbf{5 \times 1000}$。
+2. **单层 Block 权重参数量**（无偏置）：
+   - MHA 四组投影（$W_Q, W_K, W_V, W_O$）：$4 \times (8 \times 8) = 256$ 个；
+   - FFN 两层线性（$8 \to 32 \to 8$）：$8 \times 32 + 32 \times 8 = 512$ 个；
+   - 合计：$256 + 512 = \mathbf{768}$ **个权重参数**（通用公式：标准 $d_{\text{ff}} = 4d$ 时，单层 Transformer Block 核心权重数恒为 $4d^2 + 8d^2 = \mathbf{12 d^2}$）。
 
-$$
-\operatorname{PE}(pos,2i)
-=\sin\left(
-\frac{pos}{10000^{2i/d_{\mathrm{model}}}}
-\right),
-$$
+</details>
 
-$$
-\operatorname{PE}(pos,2i+1)
-=\cos\left(
-\frac{pos}{10000^{2i/d_{\mathrm{model}}}}
-\right).
-$$
+**思考与小练 2**：设一张 RGB 图像分辨率为 $224 \times 224 \times 3$，送入标准 **ViT-Base** 模型：设定图像块（Patch）边长为 $P = 16$（不重叠切块），隐藏嵌入维度 $d = 768$，并在序列开头额外拼接 1 个可学习的分类汇总 `[CLS]` Token。
+（1）这张图片一共被切成了多少个图像 Patch？喂进 Transformer Encoder 的总序列长度 $T$ 是多少？
+（2）将每个 Patch 展平后线性投影到 $768$ 维的 Patch Embedding 层（含偏置）共有多少个可学习参数？为什么说这一步在数学上等价于一个特定参数的二维卷积层 `Conv2d`？
 
-把它与 token embedding 相加：
+<details class="exam-answer">
+<summary>先自己试一下，再展开看推导与解答</summary>
 
-$$
-h_i=x_i+\operatorname{PE}(i).
-$$
+**思路切入**：（1）高宽各切 $224 / 16 = 14$ 块，加 1 个 `[CLS]` 得总长；（2）单个彩色块展平维度是 $16 \times 16 \times 3 = 768$。
 
-不同维度使用不同频率，使模型能由组合模式区分位置和相对距离。课件写“这些向量遵循模型学习的特定模式”容易产生歧义：原论文的正弦位置编码是固定公式，不由训练学习；可学习位置嵌入是另一种同样常见的方案。
+**完整解答**：
 
-## 十、训练目标
+1. **Patch 个数与序列总长**：
+   $N_{\text{patches}} = \frac{224}{16} \times \frac{224}{16} = 14 \times 14 = \mathbf{196}$ **个图像块**；
+   加上开头 1 个 `[CLS]` Token，进入编码器的总序列长度为 $T = 196 + 1 = \mathbf{197}$（可学习绝对位置嵌入表形状也是 $197 \times 768$）。
+2. **投影层参数量与卷积等价性**：
+   每个 $16 \times 16 \times 3$ 彩色块展平长度为 $768$ 维，线性投影到 $768$ 维（带偏置）的参数量为 $(768 + 1) \times 768 = \mathbf{590,592}$ 个。
+   由于对不重叠的 $16 \times 16$ 块逐块做相同权重的线性内积，在代码实现中一行 `nn.Conv2d(in_channels=3, out_channels=768, kernel_size=16, stride=16)` **在数学和参数上与“切块展平再过 Linear”完全恒等**。
 
-对目标位置 $t$，模型输出词表概率
+</details>
 
-$$
-p(y_t\mid y_{<t},x).
-$$
+**思考与小练 3**：横向对比 **CNN**、**RNN（LSTM）** 与 **Transformer（Self-Attention）** 处理长度为 $T$、特征维为 $d$（CNN 核宽为 $K$）的序列时的三项指标：（1）训练期时间维度能否并行计算？（2）首尾两个远距位置交互所需经过的最短网络路径长度是多少？（3）单层计算复杂度分别是多少？
 
-教师强制训练的交叉熵为
+<details class="exam-answer">
+<summary>先自己试一下，再展开看推导与解答</summary>
 
-$$
-L=-\sum_{t=1}^{M}
-\log p(\hat y_t\mid \hat y_{<t},x).
-$$
+**思路切入**：对照 Vaswani 原论文 Table 1 核对串并行依赖、最大跳数与矩阵乘次数。
 
-每个位置都可并行计算损失，但因果 mask 保证其隐藏表示没有使用未来 token。Padding 位置不是真实目标，应在 loss 中屏蔽。
+**完整解答**：
 
-推理时可用贪心选择、beam search 或采样；训练交叉熵最低不意味着某种解码策略下的整句指标一定最佳。
+- **训练并行度**：**RNN 为 $O(T)$ 顺序步（无法在时间轴并行）**；而 **CNN 与 Transformer 均为 $O(1)$ 顺序步（全序列完全并行）**。
+- **首尾远距依赖的最短交互路径长度**：**Transformer 为 $O(1)$**（任意两位置一步点积直连）；**RNN 为 $O(T)$**（需串行传递 $T$ 步）；普通步幅为 1 的 **CNN 为 $O(T / K)$**（空洞卷积可缩至 $O(\log_K T)$）。
+- **单层计算时间复杂度**：**Transformer 自注意力为 $O(T^2 d)$**；**RNN 为 $O(T d^2)$**；**一维卷积为 $O(K T d^2)$**。
 
-## 十一、完整 Transformer 的信息流
-
-把课件结构串起来：
-
-1. 源 token 经 embedding 与位置编码进入编码器；
-2. 编码器的 self-attention 让源序列内部交流；
-3. 目标前缀经 embedding 与位置编码进入解码器；
-4. masked self-attention 建模目标前缀；
-5. cross-attention 从编码器输出取信息；
-6. 输出投影与 Softmax 产生下一个 token 分布；
-7. 交叉熵把目标 token 的误差反传到整套网络。
-
-每个子层都有残差连接与归一化。少掉位置编码，模型不知道顺序；少掉 mask，训练会偷看未来；少掉 cross-attention，解码器不会读取源句。
-
-## 十二、BERT：只保留编码器做双向理解
-
-BERT 使用 Transformer encoder 堆叠，不做自回归解码。普通 encoder self-attention 没有因果 mask，所以一个 token 可以同时关注左、右上下文，适合语言理解与表示学习。
-
-原始 BERT 预训练包含：
-
-- Masked Language Modeling（MLM）：遮住一部分 token，根据双向上下文恢复；
-- Next Sentence Prediction（NSP）：判断两个片段是否连续。
-
-输入还会加入 token、position 和 segment embeddings，并使用 `[CLS]` 汇总分类表示、`[SEP]` 分隔片段。预训练后只需接任务头并微调，即可用于分类、序列标注和问答。
-
-NSP 是原始 BERT 的组成，不是所有后续 BERT 变体的必需目标；不少改进模型改变或删除了它。
-
-## 十三、Vision Transformer：把图像切成 token
-
-对图像
-
-$$
-X\in\mathbb R^{H\times W\times C},
-$$
-
-ViT 把它切成 $P\times P$ 的不重叠 patch，patch 数为
-
-$$
-N=\frac{HW}{P^2}.
-$$
-
-每个 patch 展平为长度 $P^2C$ 的向量，再线性投影到 $d_{\mathrm{model}}$，于是图像变成 token 序列。加入可学习位置嵌入和分类 token `[CLS]` 后，送入 Transformer encoder；最终用分类 token 表示做图像分类。
-
-论文题目中的 “16x16 Words” 指典型 patch 大小 $16\times16$。patch 越小，序列越长、细节越多，但 self-attention 的 $N\times N$ 矩阵也更昂贵。
-
-ViT 与 CNN 的关键差别在归纳偏置：CNN 天然具有局部连接和平移共享，ViT 更依赖数据从注意力中学出空间关系。两者并非互斥，现代视觉模型常混合卷积、局部注意力和层级下采样。
-
-## 十四、复杂度与适用边界
-
-全局 self-attention 的注意力矩阵为 $n\times n$，时间和显存中与序列交互相关的部分约为 $O(n^2)$。它换来了任意 token 一层直接通信和训练时高度并行。
-
-RNN 的序列依赖使时间步难并行，但单步只维护局部状态；Transformer 训练并行度高，长序列二次开销却很突出。不能只说“Transformer 一定更快”，要结合序列长度、hidden size、硬件和推理方式判断。自回归解码仍需逐 token 生成，并通过 KV cache 避免重复计算历史 key/value。
-
-## 十五、复习与常见误区
-
-- $QK^{\mathsf T}$ 决定权重，$V$ 才是被加权汇总的内容。
-- Softmax 对每个 query 的 key 维进行，不能把整个注意力矩阵一起归一化。
-- 除以 $\sqrt{d_k}$ 是控制点积分数方差，不是随意缩放。
-- encoder self-attention 可看全部输入；decoder self-attention 必须有因果 mask。
-- cross-attention 的 $Q$ 来自解码器，$K,V$ 来自编码器。
-- 原始正弦位置编码是固定的，可学习位置嵌入是另一种方案。
-- BERT 是双向 encoder 预训练模型，不是完整 encoder-decoder Transformer。
-- ViT 的 patch 是 token 化方式；patch 越小，注意力序列和二次成本越大。
-- 训练可并行不等于自回归推理也能一次生成整句。
+</details>
