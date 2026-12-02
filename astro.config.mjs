@@ -703,6 +703,7 @@ const deletedCurriculumRedirects = {
   '/academics/curriculum/2-sophomore/2-spring/数字电子技术基础/03-homework/21-experiment-04-digital-signal-generator': '/academics/curriculum/2-sophomore/2-spring/数字电子技术基础',
   '/academics/curriculum/2-sophomore/2-spring/数字电子技术基础/03-homework': '/academics/curriculum/2-sophomore/2-spring/数字电子技术基础',
   '/academics/curriculum/2-sophomore/2-spring/数理统计/01-past-exams': '/academics/curriculum/2-sophomore/2-spring/数理统计',
+  '/academics/curriculum/2-sophomore/2-spring/数理统计/02-lessons/15-mathematical-statistics-notes': '/academics/curriculum/2-sophomore/2-spring/数理统计/00-exam-cram',
   '/academics/curriculum/2-sophomore/2-spring/数理统计/03-homework/03-course-project-sequential-decision': '/academics/curriculum/2-sophomore/2-spring/数理统计',
   '/academics/curriculum/2-sophomore/2-spring/数理统计/03-homework': '/academics/curriculum/2-sophomore/2-spring/数理统计',
   '/academics/curriculum/2-sophomore/2-spring/计算机系统基础/01-past-exams/03-2021-operating-systems-final': '/academics/curriculum/2-sophomore/2-spring/计算机系统基础',
