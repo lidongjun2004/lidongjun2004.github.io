@@ -124,7 +124,6 @@ const algorithmLessons = [
   'bipartite-matching',
   'maximum-flow',
   'p-np-npc',
-  'final-review',
 ];
 
 const algorithmHomework = [
@@ -748,6 +747,9 @@ const deletedCurriculumRedirects = {
   '/academics/curriculum/3-junior/1-fall/算法设计与分析/03-homework/34-homework-2-dynamic-programming': '/academics/curriculum/3-junior/1-fall/算法设计与分析',
   '/academics/curriculum/3-junior/1-fall/算法设计与分析/03-homework/35-homework-3-huffman-dp-and-greedy': '/academics/curriculum/3-junior/1-fall/算法设计与分析',
   '/academics/curriculum/3-junior/1-fall/算法设计与分析/03-homework/36-homework-4-graph-algorithms': '/academics/curriculum/3-junior/1-fall/算法设计与分析',
+  '/academics/curriculum/3-junior/1-fall/算法设计与分析/02-lessons/32-final-review': '/academics/curriculum/3-junior/1-fall/算法设计与分析/00-exam-cram',
+  '/academics/curriculum/3-junior/1-fall/算法设计与分析/32-final-review': '/academics/curriculum/3-junior/1-fall/算法设计与分析/00-exam-cram',
+  '/academics/curriculum/3-junior/1-fall/算法设计与分析/31-final-review': '/academics/curriculum/3-junior/1-fall/算法设计与分析/00-exam-cram',
   '/academics/curriculum/3-junior/1-fall/算法设计与分析/03-homework': '/academics/curriculum/3-junior/1-fall/算法设计与分析',
   '/academics/curriculum/3-junior/1-fall/自动控制基础/01-past-exams': '/academics/curriculum/3-junior/1-fall/自动控制基础',
   '/academics/curriculum/3-junior/1-fall/自动控制基础/03-homework': '/academics/curriculum/3-junior/1-fall/自动控制基础',
