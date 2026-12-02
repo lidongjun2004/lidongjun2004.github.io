@@ -458,6 +458,7 @@ const deletedCurriculumRedirects = {
   '/academics/curriculum/2-sophomore/2-spring/计算机系统基础/03-homework/07-os-lab-1': '/academics/curriculum/2-sophomore/2-spring/计算机系统基础',
   '/academics/curriculum/2-sophomore/2-spring/计算机系统基础/03-homework/08-os-lab-2': '/academics/curriculum/2-sophomore/2-spring/计算机系统基础',
   '/academics/curriculum/2-sophomore/2-spring/计算机系统基础/03-homework/09-os-lab-3': '/academics/curriculum/2-sophomore/2-spring/计算机系统基础',
+  '/academics/curriculum/2-sophomore/2-spring/计算机系统基础/02-lessons/24-operating-system-review-workflow': '/academics/curriculum/2-sophomore/2-spring/计算机系统基础/00-exam-cram',
   '/academics/curriculum/2-sophomore/2-spring/计算机系统基础/03-homework/10-co-lab-2-mips': '/academics/curriculum/2-sophomore/2-spring/计算机系统基础',
   '/academics/curriculum/3-junior/1-fall/动力系统/01-past-exams/00-2024-2025-final': '/academics/curriculum/3-junior/1-fall/动力系统',
   '/academics/curriculum/3-junior/1-fall/动力系统/01-past-exams/01-2023-2024-final': '/academics/curriculum/3-junior/1-fall/动力系统',
