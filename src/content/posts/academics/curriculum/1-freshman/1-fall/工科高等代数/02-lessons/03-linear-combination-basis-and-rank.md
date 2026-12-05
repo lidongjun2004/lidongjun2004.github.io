@@ -3,7 +3,6 @@ title: "第 3 讲 · 线性组合、基、坐标与秩"
 description: "把线性方程组翻译成向量组合语言，讲透线性无关、向量组等价、极大线性无关组回取原列的算法，以及基变换与坐标变换公式为何反向相乘。"
 date: 2026-08-27
 updated: 2026-12-02
-tags: ["数学"]
 ---
 
 在上一讲里，我们一直把矩阵 $A$ 横着看——每一行是一个限制条件（方程）。现在我们把视角旋转 $90^\circ$，把 $A = (\boldsymbol{\alpha}_1,\ \boldsymbol{\alpha}_2,\ \dots,\ \boldsymbol{\alpha}_n)$ **竖着按列拆开**，原本的矩阵方程 $A\boldsymbol{x} = \boldsymbol{b}$ 瞬间变成了另一副模样：

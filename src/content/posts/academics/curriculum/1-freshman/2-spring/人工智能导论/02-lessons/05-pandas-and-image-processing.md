@@ -3,7 +3,6 @@ title: "第 5 讲 · Pandas 与图像数组实践"
 description: "从 RGB 图像三维张量与手绘素描光影重构出发，掌握 Pandas 的 Series/DataFrame、loc 与 iloc 索引、缺失值清洗、groupby 聚合及 Matplotlib 可视化。"
 date: 2026-08-27
 updated: 2026-12-02
-tags: ["AI"]
 ---
 
 上一讲我们学会了把纯数字塞进 NumPy 的 `ndarray` 里做高速矩阵运算。但真正动手做课程实验时，你拿到的原始材料往往长成另外两副模样：要么是一张张 `.jpg` 彩色照片，要么是一张既有中文姓名、又有日期字符串、还夹杂着不少空白漏填格子的 `.csv` 业务表格。

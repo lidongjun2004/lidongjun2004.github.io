@@ -2,7 +2,6 @@
 title: "GIM · Quant Dev/Research"
 description: "三面挂"
 date: 2026-08-23
-tags: ["实习", "量化"]
 ---
 
 ## 一面（2026.1.20）

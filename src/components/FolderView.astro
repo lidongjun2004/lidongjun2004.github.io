@@ -87,15 +87,6 @@ const children = [
         </div>
         <div class="shrink-0 text-right">
           {dateStr && <time class="text-xs text-[var(--color-text-light)]">{dateStr}</time>}
-          {doc.data.tags?.length > 0 && (
-            <div class="flex gap-1 mt-1 justify-end">
-              {doc.data.tags.slice(0, 2).map((tag: string) => (
-                <span class="text-xs px-1.5 py-0.5 rounded-full bg-gray-100 text-[var(--color-text-light)]">
-                  #{tag}
-                </span>
-              ))}
-            </div>
-          )}
         </div>
       </a>
     );

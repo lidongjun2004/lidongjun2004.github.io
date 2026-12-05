@@ -3,7 +3,6 @@ title: "一维搜索：黄金分割、Newton 与三次插值"
 description: "证明精确一维搜索映射的闭性，从对称等比点复用推导 0.618 法与 Fibonacci 法，掌握一维 Newton、三次插值及 Armijo-Wolfe 非精确准则"
 date: 2026-08-24
 updated: 2026-12-03
-tags: ["数学"]
 ---
 
 ## 把高维下山切成一串“沿直线找最低点”的一元子问题

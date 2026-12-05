@@ -3,7 +3,6 @@ title: "第 5 讲：UMVUE、Rao–Blackwell 与 Cramér–Rao 下界"
 description: "打通求解一致最小方差无偏估计（UMVUE）的三条核心路线：零无偏正交判据、Rao–Blackwell 与 Lehmann–Scheffé 定理、Fisher 信息量与 Cramér–Rao 不等式。"
 date: 2026-08-27
 updated: 2026-12-03
-tags: ["数学"]
 ---
 
 上一讲我们定义了无偏估计之间的“有效性”对比，比如在 $U(0, \theta)$ 里，$\frac{n+1}{n}X_{(n)}$ 的方差比 $2\bar{X}$ 小得多。可心里的疑问还没落地：**会不会还有某个别人藏着掖着的古怪无偏估计，方差比 $\frac{n+1}{n}X_{(n)}$ 还要小？无偏估计的方差能不能一路降到 $0$，还是底下横着一块凿不穿的物理铁板？**

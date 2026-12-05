@@ -3,7 +3,6 @@ title: "第十六讲 · 梯度下降、矩阵反向传播与对抗样本"
 description: "用一阶泰勒与柯西不等式证明负梯度最速下降性质，推导矩阵线性层反向传播形状对齐三公式与 Softmax+CE 极简梯度，并打通输入梯度 FGSM 对抗攻击"
 date: 2026-08-23
 updated: 2026-12-03
-tags: ["AI", "数学"]
 ---
 
 第九讲我们拿标量连线推导了单神经元的反向传播，可一旦用 Python 编写本课深度学习大作业里的自定义线性层 `MyLinear`，传进 `backward(grad_output)` 的直接是一整块二维矩阵 $G \in \mathbb{R}^{B \times d_{\text{out}}}$。到底该写 $X^\top G$ 还是 $G X^\top$？偏置梯度该沿第 0 维求和还是第 1 维求和？

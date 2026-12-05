@@ -7,12 +7,11 @@ interface Props {
   date: Date;
   section: Section;
   category: string[];
-  tags: string[];
   slug: string;
   urlPrefix?: string;
 }
 
-const { title, description, date, section, category, tags, slug, urlPrefix = '' } = Astro.props;
+const { title, description, date, section, category, slug, urlPrefix = '' } = Astro.props;
 const meta = SECTION_META[section];
 const dateStr = date.toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' });
 ---
@@ -44,21 +43,7 @@ const dateStr = date.toLocaleDateString('zh-CN', { year: 'numeric', month: 'long
     </p>
   )}
 
-  <div class="flex items-center justify-between">
-    <time class="text-xs text-[var(--color-text-light)]" datetime={date.toISOString()}>
-      {dateStr}
-    </time>
-    {tags.length > 0 && (
-      <div class="flex flex-wrap gap-1">
-        {tags.slice(0, 3).map((tag) => (
-          <a
-            href={`/tags/${tag}/`}
-            class="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-[var(--color-text-light)] hover:bg-gray-200 transition-colors"
-          >
-            #{tag}
-          </a>
-        ))}
-      </div>
-    )}
-  </div>
+  <time class="text-xs text-[var(--color-text-light)]" datetime={date.toISOString()}>
+    {dateStr}
+  </time>
 </article>

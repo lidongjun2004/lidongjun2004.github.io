@@ -3,7 +3,6 @@ title: "第 12 讲：离散傅里叶变换、循环卷积与 FFT"
 description: "从 DTFT 频域采样导出 DFT 与时域周期延拓，厘清循环卷积与补零线性卷积、FFT 分治蝶形思想及 DCT 在压缩中的平滑优势。"
 date: 2026-08-27
 updated: 2026-12-02
-tags: ["数学"]
 ---
 
 第 11 讲的离散时间傅里叶变换（DTFT）虽然能分析离散序列的频谱，但如果想写一段 Python 或 C 程序让计算机去算 $X(e^{j\Omega}) = \sum_{n=-\infty}^{+\infty} x[n]e^{-j\Omega n}$，立马卡在两道难题上：

@@ -3,7 +3,6 @@ title: "第 4 讲 · NumPy 入门"
 description: "搞懂 ndarray 连续内存为何比 Python 列表快百倍，掌握切片视图、axis 轴向压缩直觉、广播对齐规则与向量化矩阵运算。"
 date: 2026-08-27
 updated: 2026-12-02
-tags: ["AI"]
 ---
 
 上一讲我们已经有了 Python 原生列表 `list`，嵌套两层就能写成二维表格 `[[1.0, 2.0], [3.0, 4.0]]`。那为什么全世界的科学计算、机器学习和深度学习库，第一行几乎都是 `import numpy as np`，非要重新造一个多维数组对象 `ndarray`？

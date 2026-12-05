@@ -3,7 +3,6 @@ title: "第十三讲 · 视觉基础大模型：对比学习、CLIP 与参数高
 description: "从无标注自监督对比学习与 InfoNCE 损失出发，手算 CLIP 对称图文对比矩阵与零样本开放词表分类，再深入对比 Prompt Tuning、Adapter 与 LoRA 低秩微调参数算账"
 date: 2026-08-22
 updated: 2026-12-03
-tags: ["AI", "数学"]
 ---
 
 传统监督视觉模型（如在 ImageNet 上训练的 ResNet 或 ViT）在实际应用中面临两道瓶颈：

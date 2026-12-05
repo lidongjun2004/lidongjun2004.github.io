@@ -3,7 +3,6 @@ title: "第八讲 · 具身智能、VLA 与 SimLingo"
 description: "从两只猫实验与 POMDP 七元组切入，剖析模块化自动驾驶链式误差痛点，手算 VLA 跨模态 Cross-Attention 与 ADE/FDE 指标，精讲 RT-1/RT-2/OpenVLA/Pi0/Pi0.5 与 SimLingo"
 date: 2026-06-29
 updated: 2026-12-03
-tags: ["AI", "数学"]
 ---
 
 走到第八讲，前面铺垫的所有碎片终于要拼成一台完整的现代智能机器人了。

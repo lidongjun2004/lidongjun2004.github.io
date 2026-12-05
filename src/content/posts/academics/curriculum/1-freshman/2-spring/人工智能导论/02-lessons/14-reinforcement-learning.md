@@ -3,7 +3,6 @@ title: "第 14 讲 · 强化学习"
 description: "从智能体-环境交互回路与马尔可夫决策过程 MDP 五元组出发，推导 V/Q 贝尔曼方程，对比动态规划、蒙特卡洛、TD 与 SARSA，并手算 Q-Learning 网格世界算例。"
 date: 2026-08-27
 updated: 2026-12-02
-tags: ["AI"]
 ---
 
 到了全课最后一讲，我们来看贴近生物在未知环境中交互适应的学习方式——**强化学习（Reinforcement Learning, RL）**。

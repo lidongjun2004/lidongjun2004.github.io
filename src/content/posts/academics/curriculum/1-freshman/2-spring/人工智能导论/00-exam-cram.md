@@ -3,7 +3,6 @@ title: "速成 · 人工智能导论"
 description: "北航《人工智能导论》全课 14 讲考前速成与实验总纲：贯通三大流派、知识图谱 Cypher、NumPy/Pandas、机器学习与 SVM、神经网络与 Transformer 大模型、A* 搜索与强化学习 Q-Learning。"
 date: 2026-08-27
 updated: 2026-12-02
-tags: ["速成", "AI"]
 ---
 
 第一次翻完《人工智能导论》全部 14 份课件，最容易产生的困惑是“内容跨度很大”：刚学完 Neo4j 图数据库，切去学 Python 切片和 Pandas 表格，转头又推导最小二乘、SVM 拉格朗日对偶、Transformer 自注意力，最后三讲又跳到了八数码 $A^*$ 搜索与强化学习。

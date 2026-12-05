@@ -3,7 +3,6 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import Header from '../../components/Header.astro';
 import Footer from '../../components/Footer.astro';
 import FolderView from '../../components/FolderView.astro';
-import TagList from '../../components/TagList.astro';
 import { render } from 'astro:content';
 import { SECTION_META } from '../../lib/sections';
 import { getSection, isIndex, listChildren, getUrl, getAllPosts, getPublicPosts, compareByOrder } from '../../lib/content-utils';
@@ -33,7 +32,7 @@ const { post, isFolder } = Astro.props;
 const { Content } = await render(post);
 const section = getSection(post.id);
 const meta = SECTION_META[section];
-const { title, description, date, updated, tags } = post.data;
+const { title, description, date, updated } = post.data;
 
 // Build breadcrumb from the path
 const pathParts = post.id.split('/');
@@ -137,12 +136,6 @@ const updatedStr = updated?.toLocaleDateString('zh-CN', { year: 'numeric', month
         {dateStr && <time datetime={date!.toISOString()}>{dateStr}</time>}
         {updatedStr && <span class="text-xs">(updated {updatedStr})</span>}
       </div>
-
-      {tags && tags.length > 0 && (
-        <div class="mb-8">
-          <TagList tags={tags} />
-        </div>
-      )}
 
       <div class="prose">
         <Content />

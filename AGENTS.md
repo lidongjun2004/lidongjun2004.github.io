@@ -128,7 +128,6 @@ schema 定义在 `src/content.config.ts`：
 | `description` | string | 建议填，用于 SEO 和列表摘要 |
 | `date` | date | 发布日期，决定文章流排序 |
 | `updated` | date | 可选，更新日期 |
-| `tags` | enum[] | 可选，只能用标签白名单 |
 | `category` | string[] | 可选 |
 | `section` | enum | 可选，路由按路径推导，一般不填 |
 | `cover` | string | 可选封面 |
@@ -139,7 +138,7 @@ schema 定义在 `src/content.config.ts`：
 排序分两套，互不影响：
 
 - **目录内**（落地页子项列表、文章页上一篇 / 下一篇）按文件名升序。靠文件名前缀控制顺序：同一父目录下的文章和需要排序的文件夹统一用两位补零的 `00-` / `01-` 连号（`academics/curriculum/` 的年级与学期目录沿用 `1-freshman` / `1-fall`）。展示名由 `title` 决定，与文件名无关。
-- **跨目录文章流**（首页最新、标签页、Changelog）按 `date` 倒序，只收有 `date` 的文章。
+- **跨目录文章流**（首页最新、Changelog）按 `date` 倒序，只收有 `date` 的文章。
 
 **改 URL 必须加跳转**：已发布文章因重新编号或移动目录而改了 URL 时，在 `astro.config.mjs` 的 `redirects` 里加旧路径到新路径的映射，并在构建产物中确认旧路径生成了跳转页。
 
@@ -151,7 +150,6 @@ schema 定义在 `src/content.config.ts`：
 - **owner 的目录页文案习惯**（仅在 owner 要求撰写或更新目录页时适用）：`description` 写真实定位或主观态度，不写空洞套话；正文写「定位 + 进度」，进度用 `目前进度：…` 或 `WIP：…` 标出；不要把 owner 自嘲、口语的原文案改成「更规范」的措辞，只在内容过时时修改并沿用原语气。
 - **语言**：正文以中文为主。
 - **作者视角（硬规则）**：以 owner 名义发布的文章默认用第一人称「我」，不把 owner 写成 `Lee`、owner、作者等第三方，也不用「本文」代替「我」做判断。纯客观陈述、推导中的「我们」、题面和引文不必改。第一人称不等于可以虚构：个人经历、态度和判断必须来自 owner 提供的事实或可核验材料。
-- **标签白名单**：`数学`、`AI`、`作业`、`真题`、`实习`、`速成`、`AI Infra`、`量化`。不用课程名、章节名、算法名当标签，不为现有文章推断补打，不确定就不写。owner 明确提出新标签时，同时更新 `src/content.config.ts` 的 `POST_TAGS` 和本条。
 - **数学公式**：行内 `$...$`，行间 `$$...$$`（KaTeX 语法）。
 - **GFM**：表格、删除线等可直接用。
 - **真题与答案**：题目和解析放同一篇，每题解析用原生 `<details class="exam-answer">` 加 `<summary>` 包裹，默认折叠、不写 `open`，不再单独建答案页。样式统一在 `src/styles/global.css`，不用 JavaScript。
@@ -162,7 +160,7 @@ schema 定义在 `src/content.config.ts`：
 
 1. 确定 section 和目录，必要时新建目录并放 `_index.md`。
 2. 课程内容先到源目录核对材料。
-3. **非正文字段先过 owner（硬规则）**：把拟定的全部 frontmatter（文件夹的 `title`；文章的 `title` / `description` / `date` / `tags` 等）列给 owner 确认后再落地。owner 已在请求中直接给出的字段视为已确认。
+3. **非正文字段先过 owner（硬规则）**：把拟定的全部 frontmatter（文件夹的 `title`；文章的 `title` / `description` / `date` 等）列给 owner 确认后再落地。owner 已在请求中直接给出的字段视为已确认。
 4. 写正文。目录页正文只有 owner 要求时才写。
 5. 按「推送前检查」验证，然后提交推送。
 
@@ -177,7 +175,7 @@ schema 定义在 `src/content.config.ts`：
 
 | 路径 | 作用 |
 |---|---|
-| `src/content.config.ts` | frontmatter schema 与标签白名单 |
+| `src/content.config.ts` | frontmatter schema |
 | `src/lib/sections.ts` | section 列表与展示名、描述、颜色、图标 |
 | `src/lib/content-utils.ts` | 取文章、推导 section / slug / URL、列子项、排序 |
 | `src/pages/[section]/[...slug].astro` | 文章页和文件夹页（含面包屑、上一篇 / 下一篇） |

@@ -2,7 +2,6 @@
 title: "红墙泰和 · Quant Research"
 description: "一面挂"
 date: 2026-08-23
-tags: ["实习", "量化"]
 ---
 
 ## 一面（2025.12.31）

@@ -3,7 +3,6 @@ title: "第八讲 · 图像分类演进：从经典 CNN 到 ViT 与 Swin Transfo
 description: "梳理图像分类从 VGG 小核堆叠、ResNet 残差捷径到 Vision Transformer 序列化的架构跃迁，精算 ViT Token 维度、归纳偏置差异与 Swin 移位窗口计算复杂度"
 date: 2026-08-22
 updated: 2026-12-03
-tags: ["AI", "数学"]
 ---
 
 图像分类是机器视觉下游任务的主干道（Backbone）：输入一张 $H \times W \times 3$ 的图像，从预定义的类别集合里选出正确的语义标签。这件事对人眼很直观，对机器却横亘着**语义鸿沟（Semantic Gap）**——同一只猫蹲在阴影里、被沙发挡住一半、或者换个俯拍视角，底层那十几万个像素数值早已大幅改变。

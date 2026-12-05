@@ -3,7 +3,6 @@ title: "约束最优性条件：可行方向、Fritz John 与 KKT"
 description: "从起作用约束与可行下降方向集空交出发，用 Gordan 定理推导 Fritz John 条件，剖析 LICQ 约束规范如何导出 KKT 一阶与二阶条件并演练历年真题"
 date: 2026-08-24
 updated: 2026-12-03
-tags: ["数学"]
 ---
 
 ## 站在墙壁角落里，为什么梯度不为零也是极小点

@@ -7,6 +7,12 @@ export interface SiteUpdate {
 
 export const SITE_UPDATES: SiteUpdate[] = [
   {
+    date: '2026-12-05',
+    title: '移除标签',
+    description: '标签一直没有认真维护，和板块、目录的分类也重复，现已下线：导航栏不再有 Tags，文章和列表不再显示标签，旧的标签页地址跳回首页。',
+    icon: '🧹',
+  },
+  {
     date: '2026-11-29',
     title: '课程真题与作业迁入资料库',
     description: '学业课程板块剩余的 102 篇往年题与 77 篇作业已全部整理进 BUAA-42-library 资料库，博客各课只保留考前速成与知识点讲义，旧链接自动跳转至对应课程页。',

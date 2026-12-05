@@ -30,19 +30,6 @@ const currentPath = Astro.url.pathname;
       ))}
       <li class="ml-2 pl-2 border-l border-[var(--color-border)]">
         <a
-          href="/tags/"
-          class:list={[
-            "px-3 py-1.5 rounded-lg text-sm transition-colors",
-            currentPath.startsWith("/tags")
-              ? "bg-[var(--color-card)] text-[var(--color-heading)] shadow-sm font-medium"
-              : "text-[var(--color-text-light)] hover:text-[var(--color-heading)]",
-          ]}
-        >
-          Tags
-        </a>
-      </li>
-      <li>
-        <a
           href="/about/"
           class:list={[
             "px-3 py-1.5 rounded-lg text-sm transition-colors",
@@ -100,9 +87,6 @@ const currentPath = Astro.url.pathname;
         </li>
       ))}
       <li class="pt-1 mt-1 border-t border-[var(--color-border)]">
-        <a href="/tags/" class="block px-3 py-2 rounded-lg text-sm text-[var(--color-text-light)] hover:text-[var(--color-heading)]">Tags</a>
-      </li>
-      <li>
         <a href="/about/" class="block px-3 py-2 rounded-lg text-sm text-[var(--color-text-light)] hover:text-[var(--color-heading)]">About</a>
       </li>
       <li>

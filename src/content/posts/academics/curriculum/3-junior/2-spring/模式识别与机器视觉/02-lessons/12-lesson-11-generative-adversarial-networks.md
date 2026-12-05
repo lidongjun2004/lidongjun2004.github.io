@@ -3,7 +3,6 @@ title: "第十一讲 · 生成对抗网络 GAN：极小极大博弈与训练动�
 description: "对比判别式与四类生成式模型版图，一步不跳推导 GAN 最优判别器闭式解与 Jensen-Shannon 散度全局均衡，剖析梯度消失、非饱和损失替换与模式崩塌机理"
 date: 2026-08-22
 updated: 2026-12-03
-tags: ["AI", "数学"]
 ---
 
 前十讲的分类与检测网络大多属于**判别模型（Discriminative Models）**——输入图像 $\mathbf{x}$ 预测标签 $y$，本质是在拟合条件概率 $P(y \mid \mathbf{x})$ 或寻找分类超平面。
