@@ -972,6 +972,7 @@ export default defineConfig({
       '/academics/student-affair/ta/programming-ta-notes',
     '/academics/helpful-document': '/plan-think/helpful-document',
     '/career/tutor-resume': '/career',
+    '/plan-think/ldj-deconstruction': '/plan-think',
     ...Object.fromEntries(
       ['', '/数学', '/AI', '/作业', '/真题', '/实习', '/速成', '/AI Infra', '/量化']
         .map((tag) => [`/tags${tag}`, '/']),
